@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "dsh-Agent-Butler",
+    "description": "Captures requirements from your sessions (including work already in flight), turns each one into cards, and dispatches every new card to the matching department role by kind. Shows each role's in-flight work and reasoning timeline, self-checks a card before you accept it, archives finished cards so they stop occupying the board, and keeps QQ/IM chats off the board. A watchdog layer sweeps for stalled or overloaded work every ten minutes, with tunable thresholds and a runtime rules override across a 20-seat organisation.",
+    "detail": "docs/DETAIL.md"
+  }
+}

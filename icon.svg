@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="dsh-Agent-Butler">
+  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="10" width="52" height="44" rx="6" />
+    <line x1="6" y1="21" x2="58" y2="21" />
+    <rect x="12" y="27" width="12" height="9" rx="2" />
+    <rect x="26" y="27" width="12" height="9" rx="2" />
+    <rect x="40" y="27" width="12" height="9" rx="2" />
+    <rect x="12" y="40" width="12" height="9" rx="2" />
+    <rect x="26" y="40" width="12" height="9" rx="2" />
+    <circle cx="46" cy="44.5" r="4.5" />
+  </g>
+  <circle cx="12" cy="15.5" r="2" fill="currentColor" />
+  <circle cx="19" cy="15.5" r="2" fill="currentColor" />
+  <circle cx="26" cy="15.5" r="2" fill="currentColor" />
+</svg>

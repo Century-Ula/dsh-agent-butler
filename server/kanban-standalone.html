@@ -1,0 +1,1232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>dsh-Agent-Butler · 收件箱</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --line: #2b3140;
+    --fg: #e6e9ef; --fg-2: #9aa4b6; --brand: #6aa8ff;
+    --ok: #3fb950; --warn: #d29922; --err: #f85149; --idle: #6e7681;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f7f9; --panel: #ffffff; --panel-2: #f1f3f6; --line: #dfe3ea;
+      --fg: #1b1f27; --fg-2: #5b6675; --brand: #2563eb;
+      --ok: #1a7f37; --warn: #9a6700; --err: #cf222e; --idle: #8a94a6;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  h1 { font-size: 15px; margin: 0; font-weight: 650; }
+  .sub { color: var(--fg-2); font-size: 11.5px; margin: 2px 0 0; }
+  .spacer { margin-left: auto; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 11.5px; color: var(--fg-2); background: var(--panel-2); }
+  .pill b { color: var(--fg); }
+  .pill.live { border-color: var(--ok); color: var(--ok); }
+  .pill.warn { border-color: var(--warn); color: var(--warn); }
+  .pill.warn b { color: var(--warn); }
+  /* v1.4.0：组织视图早就用了 .bar 却一直没有样式（条根本画不出来），这里补上。 */
+  .bar { height: 6px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--brand); }
+  .bar.over i { background: var(--warn); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { padding: 4px 10px; font-size: 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  .chip.active { border-color: var(--brand); color: var(--brand); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .stat { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+  .stat-k { font-size: 11px; color: var(--fg-2); }
+  .stat-v { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat-h { font-size: 10.5px; color: var(--fg-2); }
+  .log-detail { color: var(--fg-2); }
+  .hint { font-size: 11px; color: var(--fg-2); margin: 8px 0 0; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--idle); display: inline-block; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
+  button { font: inherit; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--fg); cursor: pointer; }
+  button:hover { border-color: var(--brand); }
+  button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  button.ok { border-color: var(--ok); color: var(--ok); }
+  button.danger { border-color: var(--err); color: var(--err); }
+  button.mini { padding: 3px 8px; font-size: 11.5px; }
+  button[disabled] { opacity: .5; cursor: default; }
+  input, textarea, select { font: inherit; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); width: 100%; }
+  textarea { min-height: 76px; resize: vertical; }
+  .wrap { padding: 12px 20px 20px; }
+  .wizard { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 12px 14px; margin-bottom: 12px; }
+  .wizard summary { cursor: pointer; font-weight: 600; }
+  .kv { display: grid; grid-template-columns: 120px 1fr; gap: 4px 10px; margin-top: 10px; font-size: 12px; }
+  .kv code, code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; background: var(--panel-2); padding: 1px 5px; border-radius: 5px; }
+  .lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  @media (max-width: 1100px) { .lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .lanes { grid-template-columns: 1fr; } }
+  .lane { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); display: flex; flex-direction: column; min-height: 140px; }
+  .lane-head { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: 1px solid var(--line); }
+  .lane-name { font-weight: 650; font-size: 12.5px; }
+  .lane-count { margin-left: auto; color: var(--fg-2); font-size: 11px; }
+  .lane-body { display: flex; flex-direction: column; gap: 9px; padding: 9px; }
+  .card { border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); padding: 9px 10px; display: flex; flex-direction: column; gap: 7px; }
+  .card h3 { margin: 0; font-size: 12.5px; line-height: 1.4; word-break: break-word; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--fg-2); font-size: 11px; }
+  .tag { padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 10.5px; color: var(--fg-2); }
+  .tag.pass { border-color: var(--ok); color: var(--ok); } .tag.fail { border-color: var(--err); color: var(--err); }
+  .fb { border-left: 2px solid var(--warn); padding: 2px 0 2px 8px; color: var(--fg-2); font-size: 11px; white-space: pre-wrap; word-break: break-word; }
+  .art { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--fg-2); word-break: break-all; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .empty { color: var(--fg-2); font-size: 11.5px; padding: 8px 2px; }
+  .err { margin: 0 0 10px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--err); color: var(--err); white-space: pre-wrap; }
+  .notice { margin: 0 0 10px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--ok); color: var(--ok); }
+  .logs { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 11px 13px; }
+  .logs-head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; font-weight: 650; font-size: 12px; }
+  .log-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .log-col { border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); padding: 8px 10px; }
+  .log-who { font-size: 11.5px; font-weight: 650; display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .log-line { font-size: 11px; color: var(--fg-2); word-break: break-word; }
+  .log-time { opacity: .7; margin-right: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  /* v2.3.0：架构树状图（本页自绘，零外部依赖；颜色只复用上面的变量） */
+  .arch-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+  .arch-bar .sub { margin: 0; }
+  .arch-canvas { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 8px; max-height: 72vh; }
+  .arch-svg { display: block; }
+  .arch-edge { fill: none; stroke: var(--line); stroke-width: 1.4; }
+  .arch-edge.dep { stroke: var(--brand); stroke-dasharray: 5 4; stroke-width: 1.2; }
+  .arch-arrow { fill: var(--brand); }
+  .arch-node { cursor: pointer; }
+  .arch-node .arch-node-rect { fill: var(--panel-2); stroke: var(--line); stroke-width: 1; }
+  .arch-node.collapsed .arch-node-rect { stroke: var(--brand); }
+  .arch-node-title { fill: var(--fg); font-size: 12px; font-weight: 600; }
+  .arch-node-file { fill: var(--fg-2); font-size: 9.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .arch-pill.ok { fill: var(--ok); }
+  .arch-pill.warn { fill: var(--warn); }
+  .arch-pill.idle { fill: var(--idle); }
+  .arch-pill-text { fill: var(--bg); font-size: 9px; }
+  .arch-more { fill: var(--fg-2); font-size: 10px; }
+  .arch-legend { display: flex; gap: 10px; flex-wrap: wrap; color: var(--fg-2); font-size: 11px; }
+  .arch-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
+  .arch-legend i.ok { background: var(--ok); }
+  .arch-legend i.warn { background: var(--warn); }
+  .arch-legend i.idle { background: var(--idle); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>dsh-Agent-Butler · 收件箱</h1>
+    <p class="sub" id="sub">连接中…</p>
+  </div>
+  <div class="spacer"></div>
+  <div class="pills" id="pills"></div>
+  <button id="btn-refresh">刷新</button>
+  <button id="btn-scan">扫描历史会话</button>
+  <button id="btn-paste">粘贴需求（兜底）</button>
+</header>
+
+<div class="wrap">
+  <details class="wizard" id="wizard">
+    <summary>① 安装与配置向导（本地优先：无数据库，纯 JSON）</summary>
+    <div class="kv" id="health-kv"><span style="color:var(--fg-2)">读取 /dsh-agent-butler/api/health …</span></div>
+    <p class="sub" style="margin-top:10px">
+      数据目录：<code>.dsh-butler/board.json</code>（任务卡 / 工件索引 / 资源锁）+ <code>journal.jsonl</code>（事件流）。
+      资源锁落地为 <code>.locks/&lt;sha1&gt;.lock</code>，跨进程互斥用 <code>board.lock</code>（5s 超时 / 10s 脏锁回收）。
+      无需任何数据库或后台服务。
+    </p>
+    <div class="row" style="margin-top:8px">
+      <button id="btn-health">一键自检</button>
+      <button id="btn-mcp">查看 MCP 端点</button>
+      <span class="sub" id="wizard-note"></span>
+    </div>
+  </details>
+
+  <div id="banner"></div>
+
+  <div id="paste" style="display:none;margin-bottom:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px 14px">
+    <div class="row" style="margin-bottom:8px"><b>手动粘贴需求</b><span class="sub">兜底通道：需求正常会被自动捕获，只有贴到别处的内容才需要这里</span></div>
+    <textarea id="draft-text" placeholder="把要做的内容贴进来，收进收件箱后由 Router 拆解成任务卡"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="btn-capture">收进收件箱</button>
+      <button id="btn-paste-cancel">取消</button>
+      <span class="sub">≥ 8 字；进入收件箱后可见「拆解并派发」</span>
+    </div>
+  </div>
+
+  <div id="tabs" class="tabs">
+    <button class="tab" data-view="arch">架构</button>
+    <button class="tab active" data-view="board">收件箱</button>
+    <button class="tab" data-view="role">角色</button>
+    <button class="tab" data-view="org">组织</button>
+    <button class="tab" data-view="watch">巡查</button>
+  </div>
+
+  <div id="requests"></div>
+  <div id="arch" style="display:none"></div>
+  <div id="role" style="display:none"></div>
+
+  <div id="org" style="display:none"></div>
+
+  <div id="watch" style="display:none"></div>
+
+  <div class="lanes" id="lanes"></div>
+
+  <div class="logs">
+    <div class="logs-head"><span class="dot ok"></span>实时日志（按 Worker 分列，互不干扰）</div>
+    <div class="log-cols" id="log-cols"><div class="empty">暂无事件。</div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var API = '/dsh-agent-butler/api';
+  var POLL_MS = 3000;
+  var LANES = [
+    { key: 'queue', label: '待处理', hint: '等待派发' },
+    { key: 'work', label: '执行中', hint: 'Worker 持锁作业' },
+    { key: 'review', label: '待自查', hint: '已提交，等待硬闸门' },
+    { key: 'done', label: '已完成', hint: '闸门通过' }
+  ];
+  var state = {
+    board: null,
+    logs: [],
+    requests: [],
+    roster: null,
+    error: null,
+    notice: null,
+    busy: false,
+    project: '',
+    drafts: {},
+    view: 'board',
+    roleId: '',
+    roleData: null,
+    arch: null,
+    archError: null,
+    collapsed: [],
+    zoom: 1,
+    watch: null,
+    rulesDraft: '',
+    staleDraft: '',
+    pasteOpen: false
+  };
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (key) {
+      if (key === 'class') node.className = attrs[key];
+      else if (key === 'html') node.innerHTML = attrs[key];
+      else if (key.indexOf('on') === 0) node.addEventListener(key.slice(2), attrs[key]);
+      else if (attrs[key] !== null && attrs[key] !== undefined) node.setAttribute(key, attrs[key]);
+    });
+    (children || []).forEach(function (child) {
+      if (child === null || child === undefined) return;
+      node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+    });
+    return node;
+  }
+
+  function api(path, options) {
+    return fetch(path, options).then(function (response) {
+      return response.json().catch(function () { return null; }).then(function (payload) {
+        if (!response.ok || (payload && payload.ok === false)) {
+          var message = [payload && payload.code, payload && payload.error].filter(Boolean).join(' · ') || ('HTTP ' + response.status);
+          throw new Error(message);
+        }
+        return payload;
+      });
+    });
+  }
+
+  function post(path, body) {
+    return api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  }
+
+  function timeOf(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? String(iso) : d.toLocaleTimeString(undefined, { hour12: false });
+  }
+
+  // ---------------------------------------------------------------- v2.3.0 架构树状图
+  // 布局规则与 Web 面板（lib/client.js 的 layoutTree）一致，契约见 docs/TREE_VIEW.md。
+  var ARCH_STATUS = { ok: '已实现', warn: '进行中', idle: '计划中' };
+  var ARCH_W = 176;
+  var ARCH_H = 58;
+  var ARCH_GAP_X = 26;
+  var ARCH_GAP_Y = 76;
+  var ARCH_PAD = 24;
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function truncate(text, n) {
+    var value = String(text === null || text === undefined ? '' : text);
+    var max = Number(n) > 0 ? Math.floor(Number(n)) : 0;
+    if (value.length <= max) return value;
+    return value.slice(0, Math.max(0, max - 1)) + '…';
+  }
+
+  function edgePath(x1, y1, x2, y2) {
+    return 'M ' + x1 + ' ' + y1 + ' C ' + x1 + ' ' + (y1 + 40) + ' ' + x2 + ' ' + (y2 - 40) + ' ' + x2 + ' ' + y2;
+  }
+
+  function depPath(x1, y1, x2, y2) {
+    return 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + 64) + ' ' + y1 + ' ' + (x2 - 64) + ' ' + y2 + ' ' + x2 + ' ' + y2;
+  }
+
+  // 用 path 画三角箭头，不用 SVG marker：同页多处挂载时 marker 的 id 会冲突。
+  function arrowHead(x, y, dir) {
+    if (dir === 'right') return 'M ' + x + ' ' + y + ' L ' + (x - 9) + ' ' + (y - 5) + ' L ' + (x - 9) + ' ' + (y + 5) + ' Z';
+    if (dir === 'left') return 'M ' + x + ' ' + y + ' L ' + (x + 9) + ' ' + (y - 5) + ' L ' + (x + 9) + ' ' + (y + 5) + ' Z';
+    if (dir === 'up') return 'M ' + x + ' ' + y + ' L ' + (x - 5) + ' ' + (y + 9) + ' L ' + (x + 5) + ' ' + (y + 9) + ' Z';
+    return 'M ' + x + ' ' + y + ' L ' + (x - 5) + ' ' + (y - 9) + ' L ' + (x + 5) + ' ' + (y - 9) + ' Z';
+  }
+
+  function layoutTree(tree, collapsedIds) {
+    if (!tree || typeof tree !== 'object') return { nodes: [], edges: [], width: 0, height: 0 };
+    var collapsed = new Set(Array.isArray(collapsedIds) ? collapsedIds : []);
+    var nodes = [];
+    var edges = [];
+    var kidsOf = function (current) { return Array.isArray(current.children) ? current.children : []; };
+    var countDescendants = function (current) {
+      return kidsOf(current).reduce(function (sum, kid) { return sum + 1 + countDescendants(kid); }, 0);
+    };
+
+    var measure = function (current, depth) {
+      var kids = collapsed.has(current.id) ? [] : kidsOf(current);
+      if (!kids.length) return { node: current, depth: depth, width: ARCH_W };
+      var parts = kids.map(function (kid) { return measure(kid, depth + 1); });
+      var width = parts.reduce(function (sum, part) { return sum + part.width; }, 0) + ARCH_GAP_X * (parts.length - 1);
+      return { node: current, depth: depth, width: width, parts: parts };
+    };
+
+    var markHidden = function (current, x, y) {
+      kidsOf(current).forEach(function (kid) {
+        nodes.push({ id: kid.id, x: x, y: y, w: ARCH_W, h: ARCH_H, node: kid, collapsed: false, hidden: true, more: 0 });
+        markHidden(kid, x, y);
+      });
+    };
+
+    var place = function (part, left) {
+      var x = left;
+      if (part.parts) {
+        var cursor = left;
+        var childXs = [];
+        part.parts.forEach(function (child) {
+          var entry = place(child, cursor);
+          childXs.push(entry.x);
+          cursor += child.width + ARCH_GAP_X;
+        });
+        x = (childXs[0] + childXs[childXs.length - 1] + ARCH_W) / 2 - ARCH_W / 2;
+      }
+      var y = ARCH_PAD + (part.depth - 1) * (ARCH_H + ARCH_GAP_Y);
+      var isCollapsed = collapsed.has(part.node.id);
+      var entry = {
+        id: part.node.id,
+        x: x,
+        y: y,
+        w: ARCH_W,
+        h: ARCH_H,
+        node: part.node,
+        collapsed: isCollapsed,
+        hidden: false,
+        more: isCollapsed ? countDescendants(part.node) : 0
+      };
+      nodes.push(entry);
+      if (part.parts) {
+        part.parts.forEach(function (child) {
+          edges.push({
+            from: part.node.id,
+            to: child.node.id,
+            kind: 'parent',
+            d: edgePath(x + ARCH_W / 2, y + ARCH_H, child.x + ARCH_W / 2, child.y)
+          });
+        });
+      } else if (isCollapsed) {
+        markHidden(part.node, x, y);
+      }
+      return entry;
+    };
+
+    place(measure(tree, 1), ARCH_PAD);
+
+    var byId = {};
+    nodes.forEach(function (entry) { if (!entry.hidden) byId[entry.id] = entry; });
+    nodes.forEach(function (entry) {
+      if (entry.hidden) return;
+      var deps = Array.isArray(entry.node.deps) ? entry.node.deps : [];
+      deps.forEach(function (dep) {
+        var target = dep && byId[dep.to];
+        if (!target || target.id === entry.id) return;
+        var sx = entry.x + entry.w;
+        var sy = entry.y + entry.h / 2;
+        var tx = target.x - 2;
+        var ty = target.y + target.h / 2;
+        edges.push({
+          from: entry.id,
+          to: target.id,
+          kind: 'dep',
+          label: (dep && dep.label) || '',
+          d: depPath(sx, sy, tx, ty),
+          head: arrowHead(tx, ty, 'right')
+        });
+      });
+    });
+
+    var width = 0;
+    var height = 0;
+    nodes.forEach(function (entry) {
+      if (entry.hidden) return;
+      width = Math.max(width, entry.x + entry.w + ARCH_PAD);
+      height = Math.max(height, entry.y + entry.h + ARCH_PAD);
+    });
+    return { nodes: nodes, edges: edges, width: Math.round(width), height: Math.round(height) };
+  }
+
+  function svgEl(tag, attrs, children) {
+    var node = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach(function (key) {
+      if (attrs[key] === null || attrs[key] === undefined) return;
+      node.setAttribute(key, attrs[key]);
+    });
+    (children || []).forEach(function (child) {
+      if (child) node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+    });
+    return node;
+  }
+
+  function loadArch() {
+    state.archError = null;
+    return api(API + '/architecture').then(function (payload) {
+      state.arch = payload;
+      state.collapsed = [];
+      render();
+    }).catch(function (cause) {
+      state.arch = null;
+      state.archError = String((cause && cause.message) || cause);
+      render();
+    });
+  }
+
+  function renderArch(box) {
+    box.innerHTML = '';
+    if (!state.arch) {
+      box.appendChild(el('div', { class: 'empty' }, [
+        '架构图未加载：' + (state.archError || '宿主未提供 /api/architecture')
+      ]));
+      box.appendChild(el('button', { class: 'mini', onclick: loadArch }, ['重新加载']));
+      return;
+    }
+
+    var arch = state.arch;
+    var layout = layoutTree(arch.tree || null, state.collapsed);
+    var visible = layout.nodes.filter(function (entry) { return !entry.hidden; });
+    var counts = visible.reduce(function (acc, entry) {
+      acc.total += 1;
+      if (entry.node.kind === 'module') acc.modules += 1;
+      if (entry.node.kind === 'feature') acc.features += 1;
+      return acc;
+    }, { total: 0, modules: 0, features: 0 });
+
+    var bar = el('div', { class: 'arch-bar' }, [
+      el('span', { class: 'lane-name' }, ['架构']),
+      el('span', { class: 'sub' }, ['节点 ' + counts.total + ' · 模块 ' + counts.modules + ' · 功能项 ' + counts.features]),
+      el('button', { class: 'mini', onclick: function () {
+        state.collapsed = visible.filter(function (entry) { return entry.node.kind !== 'feature'; }).map(function (entry) { return entry.id; });
+        render();
+      } }, ['折叠全部']),
+      el('button', { class: 'mini', onclick: function () { state.collapsed = []; render(); } }, ['展开全部']),
+      el('button', { class: 'mini', onclick: function () { state.zoom = Math.max(0.4, Math.round((state.zoom - 0.1) * 10) / 10); render(); } }, ['−']),
+      el('span', { class: 'sub' }, [Math.round(state.zoom * 100) + '%']),
+      el('button', { class: 'mini', onclick: function () { state.zoom = Math.min(1.6, Math.round((state.zoom + 0.1) * 10) / 10); render(); } }, ['+'])
+    ]);
+    var legend = el('div', { class: 'arch-legend' });
+    Object.keys(ARCH_STATUS).forEach(function (status) {
+      legend.appendChild(el('span', null, [el('i', { class: status }), ARCH_STATUS[status]]));
+    });
+    bar.appendChild(legend);
+    box.appendChild(bar);
+
+    var canvas = el('div', { class: 'arch-canvas' });
+    var svg = svgEl('svg', {
+      class: 'arch-svg',
+      viewBox: '0 0 ' + Math.max(1, layout.width) + ' ' + Math.max(1, layout.height),
+      width: Math.max(1, Math.round(layout.width * state.zoom)),
+      height: Math.max(1, Math.round(layout.height * state.zoom)),
+      role: 'img',
+      'aria-label': '插件架构树'
+    });
+
+    layout.edges.filter(function (edge) { return edge.kind === 'parent'; }).forEach(function (edge) {
+      svg.appendChild(svgEl('path', { class: 'arch-edge', d: edge.d }));
+    });
+    layout.edges.filter(function (edge) { return edge.kind === 'dep'; }).forEach(function (edge) {
+      var group = svgEl('g', { class: 'arch-dep' });
+      group.appendChild(svgEl('path', { class: 'arch-edge dep', d: edge.d }));
+      group.appendChild(svgEl('path', { class: 'arch-arrow', d: edge.head }));
+      group.appendChild(svgEl('title', null, [edge.from + ' → ' + edge.to + (edge.label ? '：' + edge.label : '')]));
+      svg.appendChild(group);
+    });
+
+    visible.forEach(function (entry) {
+      var status = entry.node.status || 'ok';
+      var group = svgEl('g', { class: 'arch-node' + (entry.collapsed ? ' collapsed' : '') });
+      group.appendChild(svgEl('rect', { class: 'arch-node-rect', x: entry.x, y: entry.y, width: entry.w, height: entry.h, rx: 10 }));
+      group.appendChild(svgEl('text', { class: 'arch-node-title', x: entry.x + 12, y: entry.y + 24 }, [truncate(entry.node.title, entry.collapsed && entry.more ? 6 : 8)]));
+      group.appendChild(svgEl('text', { class: 'arch-node-file', x: entry.x + 12, y: entry.y + 42 }, [truncate(entry.node.file || '', 22)]));
+      group.appendChild(svgEl('rect', { class: 'arch-pill ' + status, x: entry.x + entry.w - 56, y: entry.y + 8, width: 44, height: 15, rx: 8 }));
+      group.appendChild(svgEl('text', { class: 'arch-pill-text ' + status, x: entry.x + entry.w - 34, y: entry.y + 19, 'text-anchor': 'middle' }, [ARCH_STATUS[status] || String(status)]));
+      if (entry.collapsed && entry.more) {
+        group.appendChild(svgEl('text', { class: 'arch-more', x: entry.x + entry.w - 10, y: entry.y + entry.h - 8, 'text-anchor': 'end' }, ['+' + entry.more]));
+      }
+      group.addEventListener('click', function () {
+        state.collapsed = state.collapsed.indexOf(entry.id) >= 0
+          ? state.collapsed.filter(function (id) { return id !== entry.id; })
+          : state.collapsed.concat([entry.id]);
+        render();
+      });
+      svg.appendChild(group);
+    });
+
+    canvas.appendChild(svg);
+    box.appendChild(canvas);
+    box.appendChild(el('p', { class: 'hint' }, [
+      '数据来自 ' + API + '/architecture（契约 ' + (arch.schema || '未知') + ' · 版本 ' + ((arch.plugin && arch.plugin.version) || '未知') + '）：实线是父子层级，虚线是跨层依赖；点节点折叠/展开，缩放 0.4~1.6。'
+    ]));
+  }
+
+  function guard(label, action) {
+    state.busy = true;
+    render();
+    return action().then(function () {
+      state.notice = label + ' 已提交';
+      state.error = null;
+      setTimeout(function () { state.notice = null; render(); }, 2600);
+      return refresh();
+    }).catch(function (cause) {
+      state.error = String(cause && cause.message || cause);
+    }).then(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  /** 拉单个角色的工作面板（只读接口）。 */
+  function loadRole(roleId) {
+    if (!roleId) return Promise.resolve();
+    state.roleId = roleId;
+    return api(API + '/role?role=' + encodeURIComponent(roleId) + '&limit=80')
+      .then(function (payload) {
+        state.roleData = payload;
+        render();
+      })
+      .catch(function (cause) {
+        state.roleData = null;
+        state.error = String(cause && cause.message || cause);
+        render();
+      });
+  }
+
+  /** 巡查（v2.0.0）：只读扫描 + 在线改规则，不给面板任何「替你取消/重派」的按钮。 */
+  function loadWatch() {
+    return api(API + '/watchdog')
+      .then(function (payload) {
+        state.watch = payload;
+        if (state.rulesDraft === '') state.rulesDraft = String((payload.rules && payload.rules.routerPromptExtra) || '');
+        if (state.staleDraft === '') state.staleDraft = String((payload.rules && payload.rules.staleMinutes) || '');
+        render();
+      })
+      .catch(function (cause) {
+        state.watch = null;
+        state.error = String(cause && cause.message || cause);
+        render();
+      });
+  }
+
+  function saveRules() {
+    state.busy = true;
+    var body = { router_prompt_extra: state.rulesDraft };
+    var stale = Number(state.staleDraft);
+    if (isFinite(stale) && stale > 0) body.stale_minutes = stale;
+    return api(API + '/watchdog', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (payload) {
+      state.watch = payload;
+      state.notice = '巡查规则已更新';
+      setTimeout(function () { state.notice = null; render(); }, 2600);
+    }).catch(function (cause) {
+      state.error = String(cause && cause.message || cause);
+    }).then(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  function renderWatch(box) {
+    box.innerHTML = '';
+    var report = (state.watch && state.watch.watchdog) || {};
+    var rules = (state.watch && state.watch.rules) || {};
+    var summary = report.summary || {};
+    var findings = report.findings || [];
+    box.appendChild(el('div', { class: 'lane-head', style: 'border:0;padding:0 0 8px' }, [
+      el('span', { class: 'lane-name' }, ['巡查（外挂的架构师视角）']),
+      el('span', { class: 'lane-count' }, [report.verdict || '正在扫描…'])
+    ]));
+    box.appendChild(el('div', { class: 'stats' }, [
+      stat('卡住阈值', (rules.staleMinutes || 45) + ' 分钟', '超过就算不动了'),
+      stat('error', String(summary.error || 0), '必须处理'),
+      stat('warn', String(summary.warn || 0), '该看一眼'),
+      stat('活跃会话', String(summary.activeSessions || 0), '建议 ≤ 5')
+    ]));
+    if (!findings.length) {
+      box.appendChild(el('div', { class: 'empty' }, ['没有发现需要处理的项。巡检每 10 分钟自动跑一次，结果会写进日志。']));
+    } else {
+      findings.slice(0, 20).forEach(function (item) {
+        var cls = item.severity === 'error' ? ' error' : (item.severity === 'warn' ? ' warn' : '');
+        box.appendChild(el('div', { class: 'log-line' + cls }, [
+          (item.severity === 'error' ? '✖ ' : item.severity === 'warn' ? '! ' : '· ') + item.detail,
+          item.hint ? el('div', { class: 'log-detail' }, ['→ ' + item.hint]) : null
+        ]));
+      });
+    }
+    box.appendChild(el('div', { class: 'row', style: 'margin:10px 0 0' }, [
+      el('button', { class: 'btn', onclick: loadWatch }, ['重新巡查']),
+      el('button', {
+        class: 'btn',
+        // v2.1.0：巡查只报，这里真的把租约过期的卡收回来（释放锁 → 回到待处理）。
+        onclick: function () {
+          guard('回收过期租约', function () {
+            return post(API + '/reclaim', { dry_run: false, redispatch: false }).then(function (out) {
+              state.notice = '回收 ' + ((out && out.reclaimed && out.reclaimed.length) || 0) + ' 张卡（' + ((out && out.count) || 0) + ' 张租约过期）';
+              setTimeout(function () { state.notice = null; render(); }, 2600);
+              loadWatch();
+              return true;
+            });
+          });
+        }
+      }, ['回收过期租约'])
+    ]));
+
+    box.appendChild(el('div', { class: 'lane-head', style: 'border:0;padding:14px 0 6px' }, [
+      el('span', { class: 'lane-name' }, ['在线改规矩']),
+      el('span', { class: 'lane-count' }, ['只影响 Router 补充规范与巡查阈值'])
+    ]));
+    box.appendChild(el('div', { class: 'form' }, [
+      el('div', { class: 'row' }, [
+        el('label', { class: 'sub' }, ['卡住阈值（分钟）']),
+        el('input', {
+          class: 'input',
+          style: 'width:90px',
+          value: state.staleDraft,
+          oninput: function (event) { state.staleDraft = event.target.value; }
+        })
+      ]),
+      el('textarea', {
+        class: 'area',
+        placeholder: '追加到 Router 规范末尾的临时规则，例如：先别自动派给 docs',
+        oninput: function (event) { state.rulesDraft = event.target.value; }
+      }, [state.rulesDraft]),
+      el('div', { class: 'row' }, [
+        el('button', { class: 'btn primary', disabled: state.busy ? 'disabled' : null, onclick: saveRules }, ['保存规则']),
+        el('span', { class: 'sub' }, ['清空文本框即恢复代码里的默认规范'])
+      ])
+    ]));
+  }
+
+  /** 角色面板：统计卡 + 负载条 + 分组卡 + 合并时间线 + 工件。 */
+  function renderRole(box) {
+    box.innerHTML = '';
+    var data = state.roleData;
+    var roles = (state.roster && state.roster.roles) || [];
+    var head = el('div', { class: 'lane-head', style: 'border:0;padding:0 0 8px' }, [
+      el('span', { class: 'lane-name' }, ['角色工作面板']),
+      el('span', { class: 'lane-count' }, [data && data.role
+        ? data.role.name + '（' + data.role.id + '）· 容量 ' + data.role.capacity
+        : '选一个角色看它在干什么'])
+    ]);
+    box.appendChild(head);
+
+    var chips = el('div', { class: 'chips' });
+    roles.forEach(function (role) {
+      var chip = el('button', {
+        class: 'chip' + ((state.roleId || (roles[0] && roles[0].id)) === role.id ? ' active' : ''),
+        onclick: function () { loadRole(role.id); }
+      }, [role.name + ' ' + role.inflight + '/' + role.capacity]);
+      chips.appendChild(chip);
+    });
+    box.appendChild(chips);
+
+    if (!data) {
+      box.appendChild(el('div', { class: 'empty' }, ['加载中…']));
+      return;
+    }
+
+    var counts = data.counts || {};
+    var gate = data.gate || {};
+    var side = data.sidechannel || {};
+    var role = data.role || {};
+    var stats = el('div', { class: 'stats' }, [
+      stat('在制', (counts.work || 0) + '/' + (role.capacity || '?'), '含待自查不重复计'),
+      stat('待自查', String(counts.review || 0), '已提交等闸门'),
+      stat('已完成', String(counts.done || 0), '闸门通过的卡'),
+      stat('闸门战绩', (gate.passed || 0) + '/' + ((gate.passed || 0) + (gate.failed || 0)), gate.failed ? gate.failed + ' 次未过' : '暂无未过'),
+      stat('旁路思考', String(side.events || 0), (side.chars || 0) + ' 字符 · ≈' + (side.estTokens || 0) + ' token')
+    ]);
+    box.appendChild(stats);
+
+    box.appendChild(el('div', { class: 'lane-head', style: 'border:0;padding:10px 0 6px' }, [
+      el('span', { class: 'lane-name' }, ['负载']),
+      el('span', { class: 'lane-count' }, [(counts.total || 0) + ' 张卡经手 · 队列 ' + (counts.queue || 0) + ' · 取消 ' + (counts.cancelled || 0)])
+    ]));
+    var bar = el('div', { class: 'bar' + (role.overloaded ? ' over' : '') });
+    bar.appendChild(el('i', { style: 'width:' + Math.min(100, Math.round((role.utilization || 0) * 100)) + '%' }));
+    box.appendChild(bar);
+
+    var tasks = data.tasks || {};
+    [['执行中', tasks.work], ['待自查', tasks.review], ['已完成', tasks.done]].forEach(function (pair) {
+      var cards = pair[1] || [];
+      box.appendChild(el('div', { class: 'lane-head', style: 'border:0;padding:10px 0 4px' }, [
+        el('span', { class: 'lane-name' }, [pair[0]]),
+        el('span', { class: 'lane-count' }, [cards.length + ' 张'])
+      ]));
+      if (!cards.length) {
+        box.appendChild(el('div', { class: 'empty' }, ['空']));
+        return;
+      }
+      cards.slice(0, 8).forEach(function (task) {
+        box.appendChild(el('div', { class: 'req-head' }, [
+          el('span', { class: 'req-id' }, [task.id]),
+          el('span', { class: 'pill' }, [task.title || '']),
+          el('span', { class: 'pill' }, ['attempt ' + (task.attempt || 0)]),
+          task.gate ? el('span', { class: 'pill' }, [task.gate.passed ? '闸门通过' : '闸门未过']) : null
+        ]));
+      });
+    });
+
+    box.appendChild(el('div', { class: 'lane-head', style: 'border:0;padding:10px 0 4px' }, [
+      el('span', { class: 'lane-name' }, ['思考与执行时间线']),
+      el('span', { class: 'lane-count' }, ['最近 ' + ((data.timeline || []).length) + ' 条（宿主事件 + 旁路日志合并）'])
+    ]));
+    var timeline = (data.timeline || []).slice(0, 40);
+    if (!timeline.length) box.appendChild(el('div', { class: 'empty' }, ['还没有这个角色的动作记录']));
+    timeline.forEach(function (item) {
+      box.appendChild(el('div', { class: 'log-line ' + (item.severity || '') }, [
+        el('span', { class: 'log-time' }, [String(item.at || '').slice(11, 19)]),
+        el('span', { class: 'log-detail', style: 'font-weight:600' }, [String(item.label || item.type || '事件')]),
+        el('span', { class: 'log-detail' }, [String(item.detail || '')])
+      ]));
+    });
+
+    box.appendChild(el('div', { class: 'lane-head', style: 'border:0;padding:10px 0 4px' }, [
+      el('span', { class: 'lane-name' }, ['产出工件']),
+      el('span', { class: 'lane-count' }, [((data.artifacts || []).length) + ' 个 art:// 引用'])
+    ]));
+    var artifacts = data.artifacts || [];
+    if (!artifacts.length) box.appendChild(el('div', { class: 'empty' }, ['还没有工件']));
+    artifacts.slice(0, 8).forEach(function (item) {
+      box.appendChild(el('div', { class: 'req-head' }, [
+        el('span', { class: 'req-id' }, [item.taskId]),
+        el('span', { class: 'pill' }, [item.ref]),
+        el('span', { class: 'pill' }, [String(item.summary || '').slice(0, 60)])
+      ]));
+    });
+
+    box.appendChild(el('p', { class: 'hint' }, ['时间线来自 journal.jsonl 与 .dsh-butler/sidechannel/：Worker 的过程噪声不进 Router 上下文，但在这里可查。']));
+  }
+
+  function stat(key, value, hint) {
+    return el('div', { class: 'stat' }, [
+      el('span', { class: 'stat-k' }, [key]),
+      el('span', { class: 'stat-v' }, [value]),
+      el('span', { class: 'stat-h' }, [hint || ''])
+    ]);
+  }
+
+  function refresh() {
+    var suffix = state.project ? '?project=' + encodeURIComponent(state.project) : '';
+    var logsSuffix = state.project ? '&project=' + encodeURIComponent(state.project) : '';
+    return Promise.all([
+      api(API + '/board' + suffix),
+      api(API + '/logs?limit=120' + logsSuffix),
+      api(API + '/requests?status=open'),
+      api(API + '/roster')
+    ]).then(function (results) {
+      state.board = results[0];
+      state.logs = (results[1] && results[1].entries) || [];
+      state.requests = (results[2] && results[2].requests) || [];
+      var rosterPayload = results[3];
+      // /api/roster 返回扁平结构（roles/totals 在顶层），这里两种形状都认
+      state.roster = rosterPayload && rosterPayload.roles ? rosterPayload : (rosterPayload && rosterPayload.roster) || null;
+      state.error = null;
+      if (state.view === 'role') {
+        var wanted = state.roleId || (state.roster && state.roster.roles && state.roster.roles[0] && state.roster.roles[0].id) || '';
+        if (wanted) return loadRole(wanted);
+      }
+      render();
+    }).catch(function (cause) {
+      state.error = String(cause && cause.message || cause);
+      render();
+    });
+  }
+
+  function currentProject() {
+    var projects = (state.board && state.board.projects) || [];
+    if (!projects.length) return null;
+    for (var i = 0; i < projects.length; i += 1) {
+      if (projects[i].id === state.project) return projects[i];
+    }
+    return projects[0];
+  }
+
+  function gateTag(task) {
+    if (!task.gate) return el('span', { class: 'tag' }, '闸门未跑');
+    return task.gate.passed
+      ? el('span', { class: 'tag pass' }, '闸门 ' + task.gate.evaluated + '/' + task.gate.evaluated)
+      : el('span', { class: 'tag fail' }, '闸门 FAIL');
+  }
+
+  function cardFor(task) {
+    var draft = state.drafts[task.id] || (state.drafts[task.id] = { mode: null, worker: task.workerId || '', files: (task.targetFiles || []).join(', '), feedback: '' });
+    var body = [];
+
+    body.push(el('h3', null, [task.title]));
+    body.push(el('div', { class: 'meta' }, [
+      el('span', { class: 'tag' }, task.id),
+      task.workerId ? el('span', { class: 'tag' }, '@' + task.workerId) : null,
+      task.attempt ? el('span', { class: 'tag' }, 'attempt ' + task.attempt) : null,
+      gateTag(task)
+    ]));
+    if (task.artifact) body.push(el('div', { class: 'art' }, [task.artifact.ref]));
+    if (task.artifact && task.artifact.summary) body.push(el('div', { class: 'fb' }, [task.artifact.summary]));
+    if (task.lastFeedback) body.push(el('div', { class: 'fb' }, ['驳回意见：' + task.lastFeedback]));
+    if (task.targetFiles && task.targetFiles.length) body.push(el('div', { class: 'art' }, ['锁定 ' + task.targetFiles.join(', ')]));
+
+    if (draft.mode === 'dispatch') {
+      var workerInput = el('input', { placeholder: 'worker_id，如 workbuddy-frontend', value: draft.worker });
+      workerInput.addEventListener('input', function (e) { draft.worker = e.target.value; });
+      var filesInput = el('input', { placeholder: 'target_files，逗号分隔', value: draft.files });
+      filesInput.addEventListener('input', function (e) { draft.files = e.target.value; });
+      body.push(el('div', { class: 'card' }, [
+        workerInput, filesInput,
+        el('div', { class: 'actions' }, [
+          el('button', { class: 'primary mini', onclick: function () {
+            if (!draft.worker.trim()) { state.error = 'worker_id 不能为空'; render(); return; }
+            guard('派发 ' + task.id, function () {
+              return post(API + '/dispatch', {
+                task_id: task.id,
+                worker_id: draft.worker.trim(),
+                target_files: draft.files.split(',').map(function (s) { return s.trim(); }).filter(Boolean)
+              });
+            });
+          } }, ['派发']),
+          el('button', { class: 'mini', onclick: function () { draft.mode = null; render(); } }, ['取消'])
+        ])
+      ]));
+    }
+
+    if (task.autoDispatchError) {
+      body.push(el('div', { class: 'feedback' }, ['自动派发失败：' + task.autoDispatchError + (task.autoDispatchNote ? ' · ' + task.autoDispatchNote : '')]));
+    }
+
+    if (draft.mode === 'reject') {
+      var area = el('textarea', { placeholder: '打回原因 / 具体修改意见（必填）' });
+      area.value = draft.feedback;
+      area.addEventListener('input', function (e) { draft.feedback = e.target.value; });
+      body.push(el('div', { class: 'card' }, [
+        area,
+        el('div', { class: 'actions' }, [
+          el('button', { class: 'danger mini', onclick: function () {
+            if (!draft.feedback.trim()) { state.error = '驳回必须填写修改意见'; render(); return; }
+            guard('打回 ' + task.id, function () {
+              return post(API + '/review', { task_id: task.id, status: 'reject', feedback: draft.feedback.trim() });
+            });
+          } }, ['确认打回']),
+          el('button', { class: 'mini', onclick: function () { draft.mode = null; render(); } }, ['取消'])
+        ])
+      ]));
+    }
+
+    var actions = [];
+    if (task.status === 'queue') {
+      // v1.8.0：派发默认自动完成，queue 里久留只可能是「关了自动」或「自动失败」
+      actions.push(el('span', { class: 'meta' }, [task.autoDispatchError ? '自动派发失败' : '自动派发中…']));
+      actions.push(el('button', { class: 'mini', onclick: function () { draft.mode = 'dispatch'; render(); } }, [task.autoDispatchError ? '重新派发' : '手动派发']));
+    }
+    if (task.status === 'work') actions.push(el('span', { class: 'meta' }, ['Worker 作业中…']));
+    if (task.status === 'review') {
+      actions.push(el('button', { class: 'ok mini', onclick: function () {
+        guard('通过 ' + task.id, function () {
+          return post(API + '/review', { task_id: task.id, status: 'approve' });
+        });
+      } }, ['通过']));
+      actions.push(el('button', { class: 'danger mini', onclick: function () { draft.mode = 'reject'; render(); } }, ['打回重做']));
+    }
+    if (task.status !== 'done' && task.status !== 'cancelled') {
+      actions.push(el('button', { class: 'mini', onclick: function () {
+        guard('取消 ' + task.id, function () {
+          return post(API + '/cancel', { task_id: task.id, reason: '收件箱取消' });
+        });
+      } }, ['取消']));
+    }
+    body.push(el('div', { class: 'actions' }, actions));
+    return el('div', { class: 'card' }, body);
+  }
+
+  function render() {
+    var project = currentProject();
+    var stats = (project && project.stats) || { queue: 0, work: 0, review: 0, done: 0, cancelled: 0 };
+
+    document.getElementById('sub').textContent = project
+      ? '项目 ' + project.id + ' · 共 ' + (stats.queue + stats.work + stats.review + stats.done) + ' 张卡 · 每 ' + (POLL_MS / 1000) + 's 刷新'
+      : (state.board ? '尚无任务；先创建任务卡，再派发给 Worker' : '连接中…');
+
+    var pills = document.getElementById('pills');
+    pills.innerHTML = '';
+    LANES.forEach(function (lane) {
+      // stats.done 已含归档卡（板快照统一折算），不再自己加 archived。
+      pills.appendChild(el('span', { class: 'pill' }, [lane.label + ' ', el('b', null, [String(stats[lane.key] || 0)])]));
+    });
+    var inbox = (state.board && state.board.inbox) || { count: 0 };
+    if (inbox.count) {
+      pills.appendChild(el('span', { class: 'pill warn' }, ['待处理驳回 ', el('b', null, [String(inbox.count)])]));
+    }
+    var side = (state.board && state.board.sidechannel) || { events: 0, chars: 0 };
+    if (side.chars) {
+      pills.appendChild(el('span', { class: 'pill' }, ['旁路 ' + side.events + ' 条 · 已隔离 ' + side.chars + ' 字符']));
+    }
+
+    var banner = document.getElementById('banner');
+    banner.innerHTML = '';
+    if (state.error) banner.appendChild(el('pre', { class: 'err' }, [state.error]));
+    if (state.notice) banner.appendChild(el('div', { class: 'notice' }, [state.notice]));
+
+    // 视图切换：收件箱 / 角色 / 组织
+    var tabs = document.querySelectorAll('#tabs .tab');
+    Array.prototype.forEach.call(tabs, function (tab) {
+      tab.className = 'tab' + (tab.getAttribute('data-view') === state.view ? ' active' : '');
+    });
+    var lanesBox = document.getElementById('lanes');
+    var logsBox = document.querySelector('.logs');
+    var reqBox = document.getElementById('requests');
+    var orgBox = document.getElementById('org');
+    var roleBox = document.getElementById('role');
+    var watchBox = document.getElementById('watch');
+    var archBox = document.getElementById('arch');
+    var showingOrg = state.view === 'org';
+    var showingRole = state.view === 'role';
+    var showingWatch = state.view === 'watch';
+    var showingArch = state.view === 'arch';
+    var showingBoard = state.view === 'board';
+    if (logsBox) logsBox.style.display = showingBoard ? '' : 'none';
+    if (lanesBox) lanesBox.style.display = showingBoard ? '' : 'none';
+    reqBox.style.display = showingBoard ? '' : 'none';
+    orgBox.style.display = showingOrg ? '' : 'none';
+    roleBox.style.display = showingRole ? '' : 'none';
+    watchBox.style.display = showingWatch ? '' : 'none';
+    archBox.style.display = showingArch ? '' : 'none';
+    if (showingRole) renderRole(roleBox);
+    if (showingWatch) renderWatch(watchBox);
+    if (showingArch) renderArch(archBox);
+
+    // 需求收件箱（自动侦测）
+    reqBox.innerHTML = '';
+    var openRequests = state.requests || [];
+    if (!showingOrg && openRequests.length) {
+      reqBox.appendChild(el('div', { class: 'lane-head', style: 'border:0;padding:0 0 8px' }, [
+        el('span', { class: 'lane-name' }, ['需求收件箱（自动侦测）']),
+        el('span', { class: 'lane-count' }, [openRequests.length + ' 条待拆解 · 来自你的对话与历史会话'])
+      ]));
+      openRequests.slice(0, 6).forEach(function (row) {
+        var actions = el('div', { class: 'actions' }, [
+          el('button', { class: 'primary mini', onclick: function () {
+            guard('拆解 ' + row.id, function () {
+              return post(API + '/ingest', {
+                request_id: row.id,
+                project_id: state.project || undefined,
+                session_id: row.sessionId || undefined,
+                auto_dispatch: true
+              });
+            });
+          } }, ['拆解并派发']),
+          el('button', { class: 'mini', onclick: function () {
+            guard('忽略 ' + row.id, function () {
+              return post(API + '/ignore', { request_id: row.id, reason: '界面忽略' });
+            });
+          } }, ['忽略'])
+        ]);
+        var meta = el('div', { class: 'req-head' }, [
+          el('span', { class: 'req-id' }, [row.id]),
+          el('span', { class: 'pill' }, [row.kindLabel || row.kind || '待分类']),
+          el('span', { class: 'pill' }, [(row.chars || 0) + ' 字']),
+          el('span', { class: 'pill' }, [row.timeLabel || '—']),
+          row.inProgress ? el('span', { class: 'pill live' }, ['进行中']) : null,
+          el('span', { class: 'pill' + (row.isCurrentSession ? ' live' : '') }, [
+            row.isCurrentSession
+              ? '当前会话'
+              : row.source === 'manual'
+                ? '手动粘贴'
+                : row.sessionTitle
+                  ? '会话《' + String(row.sessionTitle).slice(0, 12) + '》'
+                  : row.sessionId
+                    ? '会话 ' + String(row.sessionId).slice(0, 8)
+                    : '本次对话'
+          ]),
+          row.suggestedRole ? el('span', { class: 'pill' }, ['建议 ' + row.suggestedRole]) : null,
+          el('span', { class: 'spacer' }),
+          actions
+        ]);
+        reqBox.appendChild(el('div', { class: 'req' }, [
+          meta,
+          el('div', { class: 'req-text' }, [row.text || '']),
+          row.acceptance ? el('div', { class: 'req-crit' }, [row.acceptance]) : null
+        ]));
+      });
+    }
+
+    // 组织视图
+    orgBox.innerHTML = '';
+    if (showingOrg) {
+      if (!state.roster) {
+        orgBox.appendChild(el('div', { class: 'empty' }, ['组织表未加载']));
+      } else {
+        var head = el('tr', null, ['角色'].concat(['接受类型', '负载', '占比', '状态']).map(function (title) {
+          return el('th', null, [title]);
+        }));
+        var rows = (state.roster.roles || []).map(function (role) {
+          var pct = Math.min(100, Math.round((role.utilization || 0) * 100));
+          var status = role.enabled === false ? '停用' : (role.overloaded ? '超载' : '可用');
+          return el('tr', null, [
+            el('td', null, [el('b', null, [role.name]), el('span', { class: 'sub' }, [' ' + role.id])]),
+            el('td', null, [(role.kinds || []).join(' / ')]),
+            el('td', null, [(role.inflight || 0) + ' / ' + (role.capacity || 0)]),
+            el('td', null, [el('div', { class: 'bar' + (role.overloaded ? ' over' : '') }, [
+              el('i', { style: 'width:' + pct + '%' })
+            ])]),
+            el('td', null, [status])
+          ]);
+        });
+        orgBox.appendChild(el('table', { class: 'org' }, [
+          el('thead', null, [head]),
+          el('tbody', null, rows)
+        ]));
+        var autoClose = !!(state.board && state.board.settings && state.board.settings.autoCancelOnDone);
+        var toggle = el('input', { type: 'checkbox' });
+        toggle.checked = autoClose;
+        toggle.addEventListener('change', function () {
+          fetch(API + '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ auto_cancel_on_done: toggle.checked })
+          }).then(function (response) { return response.json(); }).then(function () {
+            return refresh();
+          }).catch(function (error) {
+            // `banner` 是 render() 里的局部变量，这里只能直接写 DOM，避免 ReferenceError。
+            var box = document.getElementById('banner');
+            // P2-7：不再用 innerHTML 拼 error.message（浏览器把 message 当 HTML 解析 = XSS 面），
+            // 改成建节点再赋 textContent。
+            if (box) {
+              var pre = el('pre', { class: 'err' });
+              pre.textContent = '保存失败：' + (error && error.message ? error.message : error);
+              box.textContent = '';
+              box.appendChild(pre);
+            }
+          });
+        });
+        orgBox.appendChild(el('label', { class: 'sub', style: 'display:flex;align-items:center;gap:8px;margin-top:10px' }, [
+          toggle,
+          ' 完成即关闭：approve 通过后把卡片收起来，不让做完的卡堵住泳道（取消勾选则保留在「已完成」留档）'
+        ]));
+        // v1.7.0：第二个开关——需求进箱后是否立刻拆卡派角色
+        var autoIngest = !!(state.board && state.board.settings && state.board.settings.autoIngest);
+        var ingestToggle = el('input', { type: 'checkbox' });
+        ingestToggle.checked = autoIngest;
+        ingestToggle.addEventListener('change', function () {
+          fetch(API + '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ auto_ingest: ingestToggle.checked })
+          }).then(function (response) { return response.json(); }).then(function () {
+            return refresh();
+          }).catch(function (error) {
+            var box = document.getElementById('banner');
+            // P2-7：不再用 innerHTML 拼 error.message（浏览器把 message 当 HTML 解析 = XSS 面），
+            // 改成建节点再赋 textContent。
+            if (box) {
+              var pre = el('pre', { class: 'err' });
+              pre.textContent = '保存失败：' + (error && error.message ? error.message : error);
+              box.textContent = '';
+              box.appendChild(pre);
+            }
+          });
+        });
+        orgBox.appendChild(el('label', { class: 'sub', style: 'display:flex;align-items:center;gap:8px;margin-top:6px' }, [
+          ingestToggle,
+          ' 自动拆解派发：需求一进箱就拆卡（取消勾选则留在收件箱等人工拆解）'
+        ]));
+        // v1.8.0：第三个开关——建出来的卡是否立刻按类型派给部门
+        var autoDispatch = !!(state.board && state.board.settings && state.board.settings.autoDispatch);
+        var dispatchToggle = el('input', { type: 'checkbox' });
+        dispatchToggle.checked = autoDispatch;
+        dispatchToggle.addEventListener('change', function () {
+          fetch(API + '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ auto_dispatch: dispatchToggle.checked })
+          }).then(function (response) { return response.json(); }).then(function () {
+            return refresh();
+          }).catch(function (error) {
+            var box = document.getElementById('banner');
+            // P2-7：不再用 innerHTML 拼 error.message（浏览器把 message 当 HTML 解析 = XSS 面），
+            // 改成建节点再赋 textContent。
+            if (box) {
+              var pre = el('pre', { class: 'err' });
+              pre.textContent = '保存失败：' + (error && error.message ? error.message : error);
+              box.textContent = '';
+              box.appendChild(pre);
+            }
+          });
+        });
+        orgBox.appendChild(el('label', { class: 'sub', style: 'display:flex;align-items:center;gap:8px;margin-top:6px' }, [
+          dispatchToggle,
+          ' 自动派发：建出来的卡按类型（代码/文档/调研/设计/运维）直接派给对应部门，不用再点「派发」'
+        ]));
+        // v1.9.0：聊天机器人的消息不进收件箱，这里只说明，不做开关（避免误开后满板 QQ 卡）
+        orgBox.appendChild(el('p', { class: 'sub', style: 'margin-top:10px' }, [
+          'QQ/IM 聊天机器人的消息不进收件箱：那条会话自己回答，不算待办。要接管可用 butler_settings{capture_im:true}。'
+        ]));
+        var totals = state.roster.totals || {};
+        orgBox.appendChild(el('p', { class: 'sub' }, [
+          '合计：' + (totals.roles || 0) + ' 个角色 / 在制 ' + (totals.inflight || 0) + ' 张 / 超载 ' + (totals.overloaded || 0) + ' 个 · 组织表来自 .dsh-butler/roster.json，Router 可用 butler_roster 调整容量与接受类型'
+        ]));
+      }
+    }
+
+    var lanes = document.getElementById('lanes');
+    lanes.innerHTML = '';
+    LANES.forEach(function (lane) {
+      var cards = (project && project.lanes && project.lanes[lane.key]) || [];
+      var body = cards.length ? cards.map(cardFor) : [el('div', { class: 'empty' }, ['空'])];
+      lanes.appendChild(el('div', { class: 'lane' }, [
+        el('div', { class: 'lane-head' }, [
+          el('span', { class: 'lane-name' }, [lane.label]),
+          el('span', { class: 'lane-count' }, [cards.length + ' · ' + lane.hint])
+        ]),
+        el('div', { class: 'lane-body' }, body)
+      ]));
+    });
+
+    function fold(lines) {
+      var out = [];
+      lines.forEach(function (entry) {
+        var key = (entry.type || '') + '|' + (entry.taskId || '');
+        var last = out[out.length - 1];
+        if (last && last.__key === key) { last.count += 1; last.at = entry.at; return; }
+        out.push({ entry: entry, count: 1, __key: key });
+      });
+      return out;
+    }
+
+    var groups = {};
+    state.logs.forEach(function (entry) {
+      var who = entry.workerId || 'router';
+      (groups[who] = groups[who] || []).push(entry);
+    });
+    var cols = document.getElementById('log-cols');
+    cols.innerHTML = '';
+    var who = Object.keys(groups);
+    if (!who.length) {
+      cols.appendChild(el('div', { class: 'empty' }, ['暂无事件；派发任务后这里会出现每个 Worker 的独立流水。']));
+    } else {
+      who.forEach(function (key) {
+        var lines = fold(groups[key]).slice(-14).reverse().map(function (row) {
+          var entry = row.entry;
+          var parts = [el('span', { class: 'log-time' }, [timeOf(entry.at)])];
+          parts.push(el('span', null, [entry.label || entry.type || 'event']));
+          if (entry.taskId) parts.push(el('span', { class: 'log-detail' }, [' ' + entry.taskId]));
+          if (entry.detail) parts.push(el('span', { class: 'log-detail' }, [' · ' + entry.detail]));
+          if (row.count > 1) parts.push(el('span', { class: 'log-count' }, ['×' + row.count]));
+          return el('div', { class: 'log-line ' + (entry.severity || '') }, parts);
+        });
+        cols.appendChild(el('div', { class: 'log-col' }, [
+          el('div', { class: 'log-who' }, [el('span', { class: 'dot ' + (key === 'router' ? '' : 'ok') }), key]),
+          lines.length ? el('div', null, lines) : el('div', { class: 'empty' }, ['无'])
+        ]));
+      });
+    }
+  }
+
+  function loadHealth() {
+    api(API + '/health').then(function (payload) {
+      var kv = document.getElementById('health-kv');
+      kv.innerHTML = '';
+      [
+        ['状态', (payload.ok ? '可写 ✓' : '不可写 ✗') + (payload.writable ? '' : '（检查目录权限）')],
+        ['工作区根', payload.root],
+        ['数据目录', payload.baseDir],
+        ['Node', payload.node],
+        ['泳道', (payload.lanes || []).join(' / ')],
+        ['状态机', 'queue→work→review→done，reject 回 queue'],
+        ['锁 TTL', (payload.lockTtlMs || 0) + ' ms']
+      ].forEach(function (row) {
+        kv.appendChild(el('span', { style: 'color:var(--fg-2)' }, [row[0]]));
+        kv.appendChild(el('code', null, [String(row[1])]));
+      });
+    }).catch(function (cause) {
+      document.getElementById('health-kv').innerHTML = '';
+      document.getElementById('health-kv').appendChild(el('span', { class: 'err' }, [String(cause && cause.message || cause)]));
+    });
+  }
+
+  document.getElementById('btn-refresh').addEventListener('click', refresh);
+  document.getElementById('btn-health').addEventListener('click', loadHealth);
+  document.getElementById('btn-mcp').addEventListener('click', function () {
+    document.getElementById('wizard-note').textContent =
+      'MCP: node server/mcp-server.mjs --transport http --port 3978  →  POST http://127.0.0.1:3978/mcp';
+  });
+  // 跨会话挖掘：读 DSH 会话存档，把用户真提过的需求搬进收件箱
+  document.getElementById('btn-scan').addEventListener('click', function () {
+    guard('扫描历史会话', function () {
+      return post(API + '/scan', { max_sessions: 8, limit: 12, persist: true }).then(function (payload) {
+        banner('扫描 ' + (payload.scanned || 0) + ' 个会话 → 候选 ' + (payload.candidates || 0) + ' 条，新入箱 ' + (payload.added || 0) + ' 条');
+      });
+    });
+  });
+
+  document.getElementById('btn-paste').addEventListener('click', function () {
+    var box = document.getElementById('paste');
+    box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  });
+  document.getElementById('btn-paste-cancel').addEventListener('click', function () {
+    document.getElementById('paste').style.display = 'none';
+  });
+  document.getElementById('btn-capture').addEventListener('click', function () {
+    var text = document.getElementById('draft-text').value.trim();
+    if (text.length < 8) { state.error = '需求太短（至少 8 字），先写清楚要做什么'; render(); return; }
+    guard('收进收件箱', function () {
+      return post(API + '/capture', { text: text });
+    }).then(function () {
+      document.getElementById('draft-text').value = '';
+      document.getElementById('paste').style.display = 'none';
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs .tab'), function (tab) {
+    tab.addEventListener('click', function () {
+      var next = tab.getAttribute('data-view');
+      state.view = next === 'org' ? 'org' : next === 'role' ? 'role' : next === 'watch' ? 'watch' : next === 'arch' ? 'arch' : 'board';
+      if (state.view === 'role') loadRole(state.roleId || (state.roster && state.roster.roles && state.roster.roles[0] && state.roster.roles[0].id) || '');
+      if (state.view === 'watch') loadWatch();
+      if (state.view === 'arch' && !state.arch) { loadArch(); return; }
+      render();
+    });
+  });
+
+  loadHealth();
+  refresh();
+  setInterval(refresh, POLL_MS);
+})();
+</script>
+</body>
+</html>

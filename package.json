@@ -1,0 +1,48 @@
+{
+  "name": "@local/dsh-agent-butler",
+  "version": "2.3.0",
+  "private": true,
+  "type": "module",
+  "description": "dsh-Agent-Butler: Router/Worker two-layer collaboration with a local task board, hard-gate acceptance checks, artifact store and kanban UI.",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./core": "./lib/core.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "server",
+    "docs",
+    "locale",
+    "tests",
+    "tools",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "mcp": "node server/mcp-server.mjs --transport stdio",
+    "mcp:http": "node server/mcp-server.mjs --transport http --port 3978"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}

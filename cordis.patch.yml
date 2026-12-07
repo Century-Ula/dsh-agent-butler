@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-agent-butler
+      name: '@local/dsh-agent-butler'
