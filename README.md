@@ -1,4 +1,4 @@
-# dsh-Agent-Butler（2.3.0）
+# dsh-Agent-Butler（2.3.2）
 
 > DeepSeek Harness 的 Router / Worker 两层协作插件：本地任务板、硬门禁验收、工件库与看板 UI。
 

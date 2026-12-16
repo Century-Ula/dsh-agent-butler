@@ -1,0 +1,557 @@
+{
+  "schema": 2,
+  "name": "@local/dsh-agent-butler",
+  "version": "2.3.2",
+  "archive": "dsh-agent-butler-2.3.2.zip",
+  "archiveBytes": 409511,
+  "archiveSha256": "1acf3c90b9a626f16e9f3b68964cd38f26919c733c7941d8c2d037b3e6cfc6d8",
+  "archiveSha256File": "dsh-agent-butler-2.3.2.zip.sha256",
+  "builtAtUtc": "2026-12-16T06:43:26.876Z",
+  "sourceRoot": "dsh-agent-butler",
+  "tool": "packaging/release-tools.mjs",
+  "archiveRoot": "plugin directory root (no extra wrapper directory)",
+  "skippedManifestEntries": [],
+  "generated": [
+    "BUILD_INFO.json",
+    "DEPENDENCIES.md"
+  ],
+  "sourceFileCount": 67,
+  "entryCount": 69,
+  "redactedEntries": [
+    "docs/修复与优化报告.md",
+    "lib/sessions.js",
+    "tests/sessions.test.mjs"
+  ],
+  "runtimeCoverage": {
+    "ok": true,
+    "plugin": "dsh-agent-butler",
+    "runtimeRefCount": 7,
+    "checked": [
+      {
+        "ref": "lib/index.js",
+        "pattern": false,
+        "present": true
+      },
+      {
+        "ref": "lib/client.js",
+        "pattern": false,
+        "present": true
+      },
+      {
+        "ref": "lib/core.js",
+        "pattern": false,
+        "present": true
+      },
+      {
+        "ref": "locale/*.json",
+        "pattern": true,
+        "matches": 2
+      },
+      {
+        "ref": "icon.svg",
+        "pattern": false,
+        "present": true
+      },
+      {
+        "ref": "package.json",
+        "pattern": false,
+        "present": true
+      },
+      {
+        "ref": "cordis.patch.yml",
+        "pattern": false,
+        "present": true
+      }
+    ],
+    "missing": [],
+    "manifestGaps": [],
+    "archiveFileCount": 69,
+    "archivePaths": [
+      "BUILD_INFO.json",
+      "CHANGELOG.md",
+      "cordis.patch.yml",
+      "DEPENDENCIES.md",
+      "docs/修复与优化报告.md",
+      "docs/ARCHITECTURE.md",
+      "docs/DETAIL.md",
+      "docs/README.full.md",
+      "docs/ROUTER_SYSTEM_PROMPT.md",
+      "docs/TREE_VIEW.md",
+      "icon.svg",
+      "lib/architecture.js",
+      "lib/client.js",
+      "lib/config.js",
+      "lib/core.js",
+      "lib/executor.js",
+      "lib/gates.js",
+      "lib/inbox.js",
+      "lib/index.js",
+      "lib/ingest.js",
+      "lib/lease.js",
+      "lib/locks.js",
+      "lib/log-labels.js",
+      "lib/mandate.js",
+      "lib/requests.js",
+      "lib/roster.js",
+      "lib/routes.js",
+      "lib/scan-worker.js",
+      "lib/sessions.js",
+      "lib/settings.js",
+      "lib/sidechannel.js",
+      "lib/state-machine.js",
+      "lib/store.js",
+      "lib/tools.js",
+      "lib/wake.js",
+      "lib/watchdog.js",
+      "LICENSE",
+      "locale/en.json",
+      "locale/zh.json",
+      "package.json",
+      "README.md",
+      "server/kanban-standalone.html",
+      "server/mcp-server.mjs",
+      "tests/_tmp.mjs",
+      "tests/architecture.test.mjs",
+      "tests/client.test.mjs",
+      "tests/core.test.mjs",
+      "tests/execution.test.mjs",
+      "tests/gates.test.mjs",
+      "tests/hardening.test.mjs",
+      "tests/index.test.mjs",
+      "tests/ingest.test.mjs",
+      "tests/locks.test.mjs",
+      "tests/log-labels.test.mjs",
+      "tests/rebrand.test.mjs",
+      "tests/requests.test.mjs",
+      "tests/roster.test.mjs",
+      "tests/routes.test.mjs",
+      "tests/sessions.test.mjs",
+      "tests/settings.test.mjs",
+      "tests/state-machine.test.mjs",
+      "tests/store.test.mjs",
+      "tests/timeline.test.mjs",
+      "tests/tools.test.mjs",
+      "tests/watchdog.test.mjs",
+      "tools/arch-spec.mjs",
+      "tools/bench.mjs",
+      "tools/repair-request-ids.mjs",
+      "tools/smoke.mjs"
+    ]
+  },
+  "entries": [
+    {
+      "path": "BUILD_INFO.json",
+      "bytes": 10722,
+      "sha256": "755e9463b97d218bbc0c2014009e1e9ef3744cfc343393dce2d8e4620e367489",
+      "method": 8
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 56008,
+      "sha256": "10ffeb89cbf014c8ee5f82280fab8e934a496eb37500740c422f3d4ac9771359",
+      "method": 8
+    },
+    {
+      "path": "cordis.patch.yml",
+      "bytes": 75,
+      "sha256": "0ead3eda72ef7bc2f82d1a6a6985c0b24ca6c9954bf80b98769abc8695b5e8fa",
+      "method": 8
+    },
+    {
+      "path": "DEPENDENCIES.md",
+      "bytes": 795,
+      "sha256": "4c03553b842f53e5e0fa242beceb5f7d17f8cbbd186cb192f4dc0470e2723fc0",
+      "method": 8
+    },
+    {
+      "path": "docs/修复与优化报告.md",
+      "bytes": 14435,
+      "sha256": "ad3a65de4ee2ca8f80d24d734f12cd39982397557ade4a4457f207bc4ac0b601",
+      "method": 8
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "bytes": 44515,
+      "sha256": "f5c89e50baf7f8d272ce8fdde43509b4fb13211258ccd5399f6545967b098954",
+      "method": 8
+    },
+    {
+      "path": "docs/DETAIL.md",
+      "bytes": 17932,
+      "sha256": "e761fa9aed2f0b450f31227fe34215def5d4336f9b53f827858192bd2a60689f",
+      "method": 8
+    },
+    {
+      "path": "docs/README.full.md",
+      "bytes": 35212,
+      "sha256": "fd65744c64f9edaef80521c048f8ec1251afc8d9978ff71fd9bf7db5a3937e78",
+      "method": 8
+    },
+    {
+      "path": "docs/ROUTER_SYSTEM_PROMPT.md",
+      "bytes": 13939,
+      "sha256": "53b97b63403d117c67e49d57779195fbce68512c35947eca869ae7abea75803b",
+      "method": 8
+    },
+    {
+      "path": "docs/TREE_VIEW.md",
+      "bytes": 8177,
+      "sha256": "e8f68130db51f4ac58e893742f793837fcbf401ae171a9c87e0232e9c986a681",
+      "method": 8
+    },
+    {
+      "path": "icon.svg",
+      "bytes": 835,
+      "sha256": "5aecf7f222fb78aa59eeee4bb0de053bcaec68a1376f7a806475a94e564bc55e",
+      "method": 8
+    },
+    {
+      "path": "lib/architecture.js",
+      "bytes": 24879,
+      "sha256": "8412dbf44d98f4f3891aeeeb5aa79c886fafcc4fce1d6076dfd147d60da01b52",
+      "method": 8
+    },
+    {
+      "path": "lib/client.js",
+      "bytes": 97373,
+      "sha256": "6a66e7100a0db0bcaf4a92c4d14a27d04ec8f17fc47fcbb35babcffca0c5b59c",
+      "method": 8
+    },
+    {
+      "path": "lib/config.js",
+      "bytes": 9672,
+      "sha256": "39c832152b7e236055ff6512a19cd92c0dda478924fce3ec6bdfb2cb773d1f70",
+      "method": 8
+    },
+    {
+      "path": "lib/core.js",
+      "bytes": 93695,
+      "sha256": "2216975674f7c1e0f76ac6db8c4d8b2f56fbb14c0e5c012d2c96e006fbb8f243",
+      "method": 8
+    },
+    {
+      "path": "lib/executor.js",
+      "bytes": 12899,
+      "sha256": "ff3dbe7b26cf4bf7ca53db91562996779ce31c016a6dd26e1107c33b882c037f",
+      "method": 8
+    },
+    {
+      "path": "lib/gates.js",
+      "bytes": 5733,
+      "sha256": "5ed51bdba2e15e737937f76da37a24bdd7cc075c73bf06db7b4769f10452edd9",
+      "method": 8
+    },
+    {
+      "path": "lib/inbox.js",
+      "bytes": 3158,
+      "sha256": "60c72296cc8e7e6b0f48f2b9f8e0335d6a939a9e9038fcabaa70f905c0beafed",
+      "method": 8
+    },
+    {
+      "path": "lib/index.js",
+      "bytes": 23321,
+      "sha256": "f2800dbf43f84aa18106444b843787536259af7bc03dd1cc3ab07bc64e0dc2a2",
+      "method": 8
+    },
+    {
+      "path": "lib/ingest.js",
+      "bytes": 16817,
+      "sha256": "a07cd8dd1a81cef32a37df628a381ba2f46bdf5d8895939d229ae5b3def4f86f",
+      "method": 8
+    },
+    {
+      "path": "lib/lease.js",
+      "bytes": 2598,
+      "sha256": "e60b82821d7836ba3c08c2f8238c276532b9ac1e414af2bbd278e13f6e65cdcb",
+      "method": 8
+    },
+    {
+      "path": "lib/locks.js",
+      "bytes": 7165,
+      "sha256": "570f7a300d70215f5c7603316fa25b0b1806a26553b0973e1654d3b384b727e2",
+      "method": 8
+    },
+    {
+      "path": "lib/log-labels.js",
+      "bytes": 11257,
+      "sha256": "7c3f0685a71dbd9044b086124080e20d28b3e3a0c79ea2d2ec9b46f37e630453",
+      "method": 8
+    },
+    {
+      "path": "lib/mandate.js",
+      "bytes": 3407,
+      "sha256": "a2491fddaae5900e9c09d86aea94abc9f095ee6bece82a5f733d20eb2521a551",
+      "method": 8
+    },
+    {
+      "path": "lib/requests.js",
+      "bytes": 15928,
+      "sha256": "dd67d2d2048cb118002f5de03c321d89bfb62f82d2d52b4601b6b1db164177bc",
+      "method": 8
+    },
+    {
+      "path": "lib/roster.js",
+      "bytes": 8905,
+      "sha256": "70172312940fe37eb5831b3e6b9972fc0fbcd679db9c97827d3cfc579aed0ac9",
+      "method": 8
+    },
+    {
+      "path": "lib/routes.js",
+      "bytes": 35626,
+      "sha256": "27e71a1d5b072918ef087fa6e9ba1892a00462ffc58c4357337ff56e9f82f7ae",
+      "method": 8
+    },
+    {
+      "path": "lib/scan-worker.js",
+      "bytes": 912,
+      "sha256": "b84cb951f621edb35e6b6cbf6d4785723d9ee08a620a66e8eee62a50f2480b3f",
+      "method": 8
+    },
+    {
+      "path": "lib/sessions.js",
+      "bytes": 18159,
+      "sha256": "257decb2b20b33b44d1d24e90d82c67a61b19baab6beadc7f50b5c1310d65822",
+      "method": 8
+    },
+    {
+      "path": "lib/settings.js",
+      "bytes": 7365,
+      "sha256": "6f35f6c8a2bdf8463e38352b928d7c751a6613df2f62680c3f2d54a8da682ad0",
+      "method": 8
+    },
+    {
+      "path": "lib/sidechannel.js",
+      "bytes": 5631,
+      "sha256": "03e4e6b79d97216e228aec860f3445daa391e824b85e1127a4512e8c74942832",
+      "method": 8
+    },
+    {
+      "path": "lib/state-machine.js",
+      "bytes": 3032,
+      "sha256": "5e6b8a946b83d6711c811300d6e116ab7d8408253aa1de853b47b52583efc003",
+      "method": 8
+    },
+    {
+      "path": "lib/store.js",
+      "bytes": 14530,
+      "sha256": "a53b7ded08190aff06051ce0ad194353e2b30ca50c0bc3050d86b9fad018d3cc",
+      "method": 8
+    },
+    {
+      "path": "lib/tools.js",
+      "bytes": 60411,
+      "sha256": "b3463ece836edd3d31dd600d7e4cd28c3b1d955c354635e11177e8eb3aac39e3",
+      "method": 8
+    },
+    {
+      "path": "lib/wake.js",
+      "bytes": 3653,
+      "sha256": "fd876c26d8246132bca5a4c1067d836ea13eb1282e0e125bf45f958af6c7f5cd",
+      "method": 8
+    },
+    {
+      "path": "lib/watchdog.js",
+      "bytes": 10070,
+      "sha256": "e205cbd825d37af058537ac5e7fbfafd71d9189ef66b1110cfdf81dd19957523",
+      "method": 8
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1086,
+      "sha256": "85aea37127b51b085b40000a291a75a46c8a098d2306321e13056c816cef6b7c",
+      "method": 8
+    },
+    {
+      "path": "locale/en.json",
+      "bytes": 632,
+      "sha256": "bd8431586c778033377bd43b6d69fa6debdd1cbda9dc048aeb5ecedfb4ca8d8d",
+      "method": 8
+    },
+    {
+      "path": "locale/zh.json",
+      "bytes": 471,
+      "sha256": "0e6a1ba978875cb71f746fb36e443c457762bf36b4c0068600a17f919bdfb648",
+      "method": 8
+    },
+    {
+      "path": "package.json",
+      "bytes": 1138,
+      "sha256": "4785c6697789b1fb37d0776586b730cab3da02de50e318ec0aead533f7936e75",
+      "method": 8
+    },
+    {
+      "path": "README.md",
+      "bytes": 3842,
+      "sha256": "6732e0a290ddba182803e1ceb3c05d6f9f1bb56885bf3925cce7d8729f683b09",
+      "method": 8
+    },
+    {
+      "path": "server/kanban-standalone.html",
+      "bytes": 60933,
+      "sha256": "2d123fac4f1e1f1fc93914cec600d463989ae859fca75e0924f5fcd5a38ba76d",
+      "method": 8
+    },
+    {
+      "path": "server/mcp-server.mjs",
+      "bytes": 9583,
+      "sha256": "20135558c2bd06ecda2988623cbe28060cf82400e5cf3588fac414864198ca28",
+      "method": 8
+    },
+    {
+      "path": "tests/_tmp.mjs",
+      "bytes": 786,
+      "sha256": "64f8d151ca469dd6a765edf5a6e632269dddaa3e2863d5e0e66a0cb8822aa338",
+      "method": 8
+    },
+    {
+      "path": "tests/architecture.test.mjs",
+      "bytes": 6670,
+      "sha256": "d590d83edff3bd6dda30dddd1be64f0c621ac5a82d0286e44e782813eea1d902",
+      "method": 8
+    },
+    {
+      "path": "tests/client.test.mjs",
+      "bytes": 29855,
+      "sha256": "c4e92d72ee1c436d92637cb882987ea6cd056d888723ef1b9907d3a3e6177675",
+      "method": 8
+    },
+    {
+      "path": "tests/core.test.mjs",
+      "bytes": 33228,
+      "sha256": "ce3ca5b1e992aeb9f807b00d91ffee293f46df5e3049abad3f06ca978d362f28",
+      "method": 8
+    },
+    {
+      "path": "tests/execution.test.mjs",
+      "bytes": 11028,
+      "sha256": "9c0a7d4b68d9d329f1f3287957d5654f3285e54b3252890c220952d15c42e716",
+      "method": 8
+    },
+    {
+      "path": "tests/gates.test.mjs",
+      "bytes": 6026,
+      "sha256": "329debdb162aac67985f05d5a61dc02e1405791803bc581a3b25131cbaaac127",
+      "method": 8
+    },
+    {
+      "path": "tests/hardening.test.mjs",
+      "bytes": 22996,
+      "sha256": "078557c8c8ba886e13cf08ec0090da9c0fa10dc44b2d705d9da51030d97cecea",
+      "method": 8
+    },
+    {
+      "path": "tests/index.test.mjs",
+      "bytes": 13832,
+      "sha256": "7b5ca7fe1bb8d215a6f2ab363a793f5455944f894fa7fc572caa452cc57983f4",
+      "method": 8
+    },
+    {
+      "path": "tests/ingest.test.mjs",
+      "bytes": 12040,
+      "sha256": "20e08e3c23a6d785ded8564d7824a10048ffd489afd4799eb3ad6c5773a16447",
+      "method": 8
+    },
+    {
+      "path": "tests/locks.test.mjs",
+      "bytes": 6499,
+      "sha256": "20543baf88731e0db5b594cc32d65baa727ac59967a082d1a567a5b8f315ee31",
+      "method": 8
+    },
+    {
+      "path": "tests/log-labels.test.mjs",
+      "bytes": 7691,
+      "sha256": "b64b0b4dd92321aa8f2935cebe66da0742a1fdb2fc1b1d3ea48a10b14243d22d",
+      "method": 8
+    },
+    {
+      "path": "tests/rebrand.test.mjs",
+      "bytes": 6922,
+      "sha256": "6805e86903c5835b22a828d35b4ce48f5b8eaefe9fadff337babb0ac69720f20",
+      "method": 8
+    },
+    {
+      "path": "tests/requests.test.mjs",
+      "bytes": 8780,
+      "sha256": "278475f7482014430085b2b1010767778b60088f9f1e2c8ccf1e3c7028430759",
+      "method": 8
+    },
+    {
+      "path": "tests/roster.test.mjs",
+      "bytes": 5425,
+      "sha256": "df7af9dbfeead0c56e59df45d237b43379ca3c146fa5f165e74e1f3416560ea5",
+      "method": 8
+    },
+    {
+      "path": "tests/routes.test.mjs",
+      "bytes": 23744,
+      "sha256": "5746808bf9d00fcae3f055dd20825b95a3d6def164c87e39d6807ff112cef459",
+      "method": 8
+    },
+    {
+      "path": "tests/sessions.test.mjs",
+      "bytes": 17102,
+      "sha256": "296d2b77fb70d828291ebbdc983a423bb706c7de6ca335e8788f4b8d815440b1",
+      "method": 8
+    },
+    {
+      "path": "tests/settings.test.mjs",
+      "bytes": 4619,
+      "sha256": "f1636e2aecf4c118c49e2dd2c533abef96db1181899fec0f515097f99b79632a",
+      "method": 8
+    },
+    {
+      "path": "tests/state-machine.test.mjs",
+      "bytes": 3594,
+      "sha256": "1ab456a9a4e3b3ccf7e6f5ac319f8d32f4c39d2c357ea26e88696504e9b0f92b",
+      "method": 8
+    },
+    {
+      "path": "tests/store.test.mjs",
+      "bytes": 6556,
+      "sha256": "ccf965a53aa9e6812047d1dea72c1d9f00b400ef84aed839425b4e2f0b80e2c2",
+      "method": 8
+    },
+    {
+      "path": "tests/timeline.test.mjs",
+      "bytes": 10310,
+      "sha256": "ceae4989150227cd8665870a163e7fea106ceaa535d647de727db334a354db1f",
+      "method": 8
+    },
+    {
+      "path": "tests/tools.test.mjs",
+      "bytes": 20990,
+      "sha256": "0616bbc5e1eedc88bbb16c4a6b400be581ac219caa048c7f766362b2d297e01b",
+      "method": 8
+    },
+    {
+      "path": "tests/watchdog.test.mjs",
+      "bytes": 11040,
+      "sha256": "ae7e3afcab90e221b2a08d82d3acbbe3423ffd8fb2706a5cdfec4cbdbab71fdb",
+      "method": 8
+    },
+    {
+      "path": "tools/arch-spec.mjs",
+      "bytes": 9504,
+      "sha256": "859c2fb03f15a1550427d3728223a6841cb400da363505ff03bec36eaf5bc705",
+      "method": 8
+    },
+    {
+      "path": "tools/bench.mjs",
+      "bytes": 5580,
+      "sha256": "2f6fa70713bc2910f10cae27e48257143d960860e07a684dcdd57a34a1ec0231",
+      "method": 8
+    },
+    {
+      "path": "tools/repair-request-ids.mjs",
+      "bytes": 5316,
+      "sha256": "79717fa8b43d5282c1a7dc2276e40d703d9ddf1c0b4b120c2322d1928a130d05",
+      "method": 8
+    },
+    {
+      "path": "tools/smoke.mjs",
+      "bytes": 53339,
+      "sha256": "8ce5b997303b726f4ddb582286e5f99c85f74732331cbc8aa4df7934d346de4a",
+      "method": 8
+    }
+  ]
+}

@@ -4,6 +4,31 @@ All notable changes to `dsh-agent-butler` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 versions follow [SemVer](https://semver.org/lang/zh-CN/).
 
+## [2.3.2] - 2026-12-16
+
+- 发布维护：升级版本，同步健康检查/架构版本常量，修复发布包枚举并补齐校验；功能逻辑不变。
+- English: Release maintenance: version bump, synchronized health-check and architecture version constants, fixed archive enumeration and added verification; no functional changes.
+
+## [2.3.1] — 2026-12-14
+
+这一版只修一件事：**收件箱满 200 行后，所有新需求同号 `r-201`**。`butler_ingest_request` 拿到的 `request_id` 因此可能指向另一条需求，`butler_ignore_request` 关掉的也可能是别人那条——「先关掉再拆」的收尾动作会把仍在待办的真实需求一并关掉。
+
+### Fixed
+
+- **需求编号回绕（`lib/requests.js`）**：`appendRequest()` 原先用 `rows.length + 1` 生成序号，而 `readRequests()` 只保留 `MAX_KEEP`（200）条；收件箱一满，序号就恒等于 201，整箱需求同号。改为 `nextSeq(rows)`：取现有最大序号 +1，再以 `while (taken.has(...)) seq += 1` 跳过已占用；历史遗留的重号不会让新编号再次撞上。
+- **`tests/requests.test.mjs`**：新增「收件箱饱和后编号仍然唯一」回归——写入 `MAX_KEEP` 条后追加两条，断言两条新 id 互不相同、且都不落在既有 id 集合里。
+
+### Added
+
+- **`tools/repair-request-ids.mjs`**：一次性现场修复工具。默认 dry-run，只列出重号分组与将被改写的 id；`--apply` 才写盘，写前 `copyFileSync` 备份为 `<file>.bak-<ISO>`；`--no-junk` 只修编号不动内容。
+  - 重号处理：保留首次出现的 id，后续重复按**当前最大序号 +1** 递增重编（不回收已用过的号，`repairedAt` 留痕）。
+  - 噪音判定 `looksLikeNoise()` 命中三类运行期回显——`Agent <name> sent a message: 【dsh-Agent-Butler 派活】…`、`You are repeating the exact same tool call`、`Repeated tool call detected`——统一置为 `ignored` 并写 `reason`，避免它们一直占住 open 计数。
+- 本次现场修复结果（留档）：200 行由「全部 `r-201`」修成 **200 个唯一 id**（`r-202`…`r-214` 按文件顺序递增重编），9 条噪音置 `ignored`，收件箱 open 由 12 降到 2（剩下的两条是真实待办）。
+
+### Changed
+
+- 版本号 2.3.0 → 2.3.1：`package.json`、`lib/config.js` 的 `PACKAGE_VERSION`（即 `/api/health` 报的值）、`lib/architecture.js` 的 `plugin.version` 三处同步；`tests/core.test.mjs` 的 health 版本断言随之更新，`tests/architecture.test.mjs` 会继续守住 `plugin.version === pkg.version`。
+
 ## [2.3.0] — 2026-11-28
 
 这一版把「架构」从一张只能看的图，变成**可复用的交付物**：契约成文、生成器可跑、Web 面板与独立看板共用同一套纯函数布局；
