@@ -4,9 +4,9 @@
   "version": "2.3.2",
   "archive": "dsh-agent-butler-2.3.2.zip",
   "archiveBytes": 409511,
-  "archiveSha256": "1acf3c90b9a626f16e9f3b68964cd38f26919c733c7941d8c2d037b3e6cfc6d8",
+  "archiveSha256": "0c46a637f14d308e8a8864dc6e1961e6054ff339f07e099c9edba979571a65b8",
   "archiveSha256File": "dsh-agent-butler-2.3.2.zip.sha256",
-  "builtAtUtc": "2026-12-16T06:43:26.876Z",
+  "builtAtUtc": "2026-12-16T06:56:14.476Z",
   "sourceRoot": "dsh-agent-butler",
   "tool": "packaging/release-tools.mjs",
   "archiveRoot": "plugin directory root (no extra wrapper directory)",
@@ -142,7 +142,7 @@
     {
       "path": "BUILD_INFO.json",
       "bytes": 10722,
-      "sha256": "755e9463b97d218bbc0c2014009e1e9ef3744cfc343393dce2d8e4620e367489",
+      "sha256": "afee32b2ae989d5b1dcfe3a4d1f18101ef80675eba1efb099e7c7cb803e39db9",
       "method": 8
     },
     {
