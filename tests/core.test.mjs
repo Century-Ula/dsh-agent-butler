@@ -5,10 +5,20 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ButlerCore } from '../lib/core.js';
+import { upsertRole } from '../lib/roster.js';
 import { tmpDir } from './_tmp.mjs';
 
 function makeCore(extra = {}) {
   const root = tmpDir('ab-core-');
+  // 通用夹具工人必须挂在真实部门下；未归属角色现在禁止派发。
+  const seedStore = { base: path.join(root, '.dsh-butler') };
+  for (let i = 1; i <= 12; i += 1) {
+    upsertRole(seedStore, {
+      id: `w${i}`, name: `w${i}`, kinds: [], capacity: 20,
+      departmentId: 'tech-center', parentId: 'tech-lead',
+      tier: 'lane', duties: ['work'], dispatchable: true, enabled: true,
+    });
+  }
   const core = new ButlerCore({ rootDir: root, ...extra });
   // v1.8.0：建卡即自动派人。这些用例测的是「手动派发 / 停在 queue」的语义，
   // 所以在夹具里关掉自动派发；自动派发本身由专门的用例覆盖。
@@ -89,10 +99,10 @@ test('核心：dispatch 派发加锁，抢占被拒，重复派发非法', () =>
   });
 });
 
-test('核心：submit 登记工件并跑硬闸门（通过）', () => {
+test('核心：submit 只登记自查，终审由独立管理者或人工显式完成，工件仍可回读', () => {
   const { root, core } = makeCore();
   core.addTask({ title: 'A', acceptanceCriteria: 'require: 暗黑模式\nmin_bytes: 10' });
-  core.dispatchTask({ taskId: 't-001', workerId: 'w1' });
+  core.dispatchTask({ taskId: 't-001', workerId: 'tech-engineer', targetFiles: ['out/hero.jsx'] });
   writeArtifact(root, 'out/hero.jsx', 'export const theme = "暗黑模式";\n');
 
   const submitted = core.submitArtifact({
@@ -102,7 +112,12 @@ test('核心：submit 登记工件并跑硬闸门（通过）', () => {
     selfCheckResult: '自检通过',
   });
 
-  assert.equal(submitted.task.status, 'review');
+  assert.equal(submitted.task.status, 'review', '提交不得再自动通过');
+  assert.equal(submitted.autoApproved, false);
+  assert.equal(submitted.autoClosed, false);
+  assert.ok(submitted.task.reviewAssignment, '提交后必须生成待自查监督单');
+  assert.equal(submitted.task.reviewAssignment.reviewerRole, 'tech-lead', '待自查应由执行角色的直接上游管理者接收');
+  assert.equal(core.boardSnapshot().locks.length, 1, '待自查期间锁仍应保留');
   assert.equal(submitted.gateReport.passed, true);
   assert.equal(submitted.gateReport.evaluated, 2);
   assert.match(submitted.task.artifact.ref, /^art:\/\/main\/art-0001$/);
@@ -112,6 +127,20 @@ test('核心：submit 登记工件并跑硬闸门（通过）', () => {
   assert.equal(readback.bytes, Buffer.byteLength('export const theme = "暗黑模式";\n'));
   assert.match(readback.text, /暗黑模式/);
   assert.equal(submitted.task.artifact.summary, '已加暗黑模式');
+
+  // 人工端显式通过：通过后进入 done 并释放锁；完成后不能再提交。
+  const approved = core.reviewTask({ taskId: 't-001', status: 'approve', reviewer: 'ui' });
+  assert.equal(approved.task.status, 'done');
+  assert.equal(approved.task.autoClosed, false);
+  assert.equal(core.boardSnapshot().locks.length, 0, '批准归档必须释放文件锁');
+  assert.throws(() => core.submitArtifact({ taskId: 't-001', artUrl: 'out/hero.jsx' }), (error) => {
+    assert.equal(error.code, 'ILLEGAL_SUBMIT');
+    return true;
+  });
+  const approvals = core.readJournal({ taskId: 't-001' }).filter((entry) => entry.type === 'task_approved');
+  assert.equal(approvals.length, 1);
+  assert.equal(approvals[0].reviewer, 'ui');
+  assert.equal(approvals[0].force, false);
 });
 
 test('核心：submit 闸门未通过时仍进入 review，但 approve 被拒', () => {
@@ -123,6 +152,8 @@ test('核心：submit 闸门未通过时仍进入 review，但 approve 被拒', 
   const submitted = core.submitArtifact({ taskId: 't-001', artUrl: 'out/hero.jsx' });
   assert.equal(submitted.gateReport.passed, false);
   assert.equal(submitted.task.status, 'review');
+  assert.equal(submitted.autoApproved, false);
+  assert.equal(submitted.autoClosed, false);
 
   assert.throws(() => core.reviewTask({ taskId: 't-001', status: 'approve' }), (error) => {
     assert.equal(error.code, 'GATE_FAILED');
@@ -130,14 +161,53 @@ test('核心：submit 闸门未通过时仍进入 review，但 approve 被拒', 
   });
 
   const forced = core.reviewTask({ taskId: 't-001', status: 'approve', force: true });
-  // 默认「完成即关闭」：通过后卡片直接归档，不占泳道，但仍然是 done 的活。
-  assert.equal(forced.task.status, 'cancelled');
-  assert.equal(forced.task.autoClosed, true);
-  assert.equal(forced.autoClosed, true);
+  // 通过后只进入 done；是否收起是看板展示层的事，不改状态、不删档。
+  assert.equal(forced.task.status, 'done');
+  assert.equal(forced.task.autoClosed, false);
+  assert.equal(forced.autoClosed, false);
   assert.match(forced.task.lastFeedback ?? '', /^$/);
 });
 
-test('核心：reject 必须带 feedback，驳回回到 queue 并释放锁', () => {
+test('核心：零规则不算可机判通过，提交后仍留 review 供人工确认', () => {
+  const { root, core } = makeCore();
+  core.addTask({ title: '审美判断', acceptanceCriteria: '整体风格克制，无机器规则' });
+  core.dispatchTask({ taskId: 't-001', workerId: 'w1' });
+  writeArtifact(root, 'out/style.md', '说明文档');
+
+  const submitted = core.submitArtifact({ taskId: 't-001', artUrl: 'out/style.md' });
+  assert.equal(submitted.gateReport.passed, true, '底层闸门在零规则时仍只给提示，不改变规则语义');
+  assert.equal(submitted.gateReport.evaluated, 0);
+  assert.equal(submitted.autoApproved, false);
+  assert.equal(submitted.autoClosed, false);
+  assert.equal(submitted.task.status, 'review');
+  assert.equal(core.readJournal({ taskId: 't-001' }).some((entry) => entry.type === 'task_approved'), false);
+
+  // 人工审查入口仍可用，不强迫、不伪装成机器验收。
+  const approved = core.reviewTask({ taskId: 't-001', status: 'approve' });
+  assert.equal(approved.task.status, 'done');
+  assert.equal(approved.task.autoClosed, false);
+});
+
+test('核心：关闭完成即关闭时，人工批准后停在 done 留档', () => {
+  const { root, core } = makeCore();
+  core.setSettings({ autoCancelOnDone: false });
+  core.addTask({ title: '留档', acceptanceCriteria: 'require: ok\nmin_bytes: 2' });
+  core.dispatchTask({ taskId: 't-001', workerId: 'w1' });
+  writeArtifact(root, 'out/result.txt', 'ok done');
+
+  const submitted = core.submitArtifact({ taskId: 't-001', artUrl: 'out/result.txt', summary: '通过但留档' });
+  assert.equal(submitted.autoApproved, false);
+  assert.equal(submitted.task.status, 'review');
+  const approved = core.reviewTask({ taskId: 't-001', status: 'approve', reviewer: 'ui' });
+  assert.equal(approved.autoClosed, false);
+  assert.equal(approved.task.status, 'done');
+  assert.equal(approved.task.autoClosed, false);
+  const snapshot = core.boardSnapshot();
+  assert.equal(snapshot.projects[0].lanes.done.length, 1, '接口仍返回 done 以供历史追踪');
+  assert.equal(core.collectResults().results[0].id, 't-001');
+});
+
+test('核心：未通过的提交留在 review；管理者驳回必须带 feedback 并释放锁，重提等待上级裁决', () => {
   const { root, core } = makeCore();
   core.addTask({ title: 'A', acceptanceCriteria: 'require: 暗黑模式' });
   core.dispatchTask({ taskId: 't-001', workerId: 'w1', targetFiles: ['src/hero.jsx'] });
@@ -154,7 +224,7 @@ test('核心：reject 必须带 feedback，驳回回到 queue 并释放锁', () 
     return true;
   });
 
-  const rejected = core.reviewTask({ taskId: 't-001', status: 'reject', feedback: '请增加暗黑模式开关' });
+  const rejected = core.reviewTask({ taskId: 't-001', status: 'reject', feedback: '请增加暗黑模式开关', reviewer: 'ui' });
   assert.equal(rejected.task.status, 'queue');
   assert.equal(rejected.task.lastFeedback, '请增加暗黑模式开关');
   assert.equal(rejected.task.rejectCount, 1);
@@ -166,12 +236,14 @@ test('核心：reject 必须带 feedback，驳回回到 queue 并释放锁', () 
   writeArtifact(root, 'out/hero-v2.jsx', '暗黑模式 + 切换开关');
   const resubmitted = core.submitArtifact({ taskId: 't-001', artUrl: 'out/hero-v2.jsx' });
   assert.equal(resubmitted.gateReport.passed, true);
-  const approved = core.reviewTask({ taskId: 't-001', status: 'approve' });
-  assert.equal(approved.task.status, 'cancelled');
-  assert.equal(approved.task.autoClosed, true);
-  assert.equal(approved.task.rejectCount, 1);
+  assert.equal(resubmitted.autoApproved, false);
+  assert.equal(resubmitted.task.status, 'review');
+  assert.equal(resubmitted.task.rejectCount, 1);
+  assert.ok(resubmitted.task.reviewAssignment, '重提必须重新生成监督单');
+  const approved = core.reviewTask({ taskId: 't-001', status: 'approve', reviewer: 'ui' });
+  assert.equal(approved.task.status, 'done');
 
-  // 归档卡不能回到 queue/work：收桌不等于重开的后门。
+  // 已完成卡不能回到 queue/work：完成状态不是重开的后门。
   assert.throws(() => core.dispatchTask({ taskId: 't-001', workerId: 'w3' }), (error) => {
     assert.equal(error.code, 'ILLEGAL_TRANSITION');
     return true;
@@ -251,7 +323,7 @@ test('核心：collectResults 给出 Router 汇报所需的全部字段', () => 
   core.dispatchTask({ taskId: 't-002', workerId: 'w2' });
   writeArtifact(root, 'a.txt', 'ok');
   core.submitArtifact({ taskId: 't-001', artUrl: 'a.txt', summary: '入口页已完成' });
-  core.reviewTask({ taskId: 't-001', status: 'approve' });
+  core.reviewTask({ taskId: 't-001', status: 'approve', reviewer: 'ui' });
 
   const collected = core.collectResults({ projectId: 'main', maxCharsPerTask: 20 });
   assert.equal(collected.projectId, 'main');
@@ -268,9 +340,9 @@ test('核心：collectResults 给出 Router 汇报所需的全部字段', () => 
   assert.ok(Array.isArray(collected.locks));
 });
 
-test('核心：boardSnapshot 提供四泳道看板数据', () => {
+test('核心：boardSnapshot 提供四泳道看板数据，未通过的提交只进 review', () => {
   const { root, core } = makeCore();
-  core.addTask({ title: 'A', acceptanceCriteria: 'require: ok' });
+  core.addTask({ title: 'A', acceptanceCriteria: 'require: 未满足' });
   core.addTask({ title: 'B', acceptanceCriteria: 'require: ok' });
   core.addTask({ title: 'C', acceptanceCriteria: 'require: ok' });
   core.dispatchTask({ taskId: 't-002', workerId: 'w9' });
@@ -285,6 +357,7 @@ test('核心：boardSnapshot 提供四泳道看板数据', () => {
   assert.equal(project.lanes.work.length, 1);
   assert.equal(project.lanes.review.length, 1);
   assert.equal(project.lanes.done.length, 0);
+  assert.equal(project.stats.done, 0, '未通过的提交既不算 done，也不能混入完成统计');
   assert.deepEqual([...project.workers].sort(), ['w1', 'w9']);
   assert.deepEqual(snapshot.laneDefs.map((lane) => lane.key), ['queue', 'work', 'review', 'done']);
   assert.ok(snapshot.baseDir.includes('.dsh-butler'));
@@ -353,17 +426,15 @@ test('核心：journal 记录关键事件，可按 task 过滤', () => {
   core.dispatchTask({ taskId: 't-001', workerId: 'w1' });
   writeArtifact(root, 'a.txt', 'ok');
   core.submitArtifact({ taskId: 't-001', artUrl: 'a.txt' });
-  core.reviewTask({ taskId: 't-001', status: 'approve' });
+  core.reviewTask({ taskId: 't-001', status: 'approve', reviewer: 'ui' });
 
   const types = core.readJournal({ taskId: 't-001' }).map((entry) => entry.type);
-  assert.deepEqual(types, [
-    'task_added',
-    'task_dispatched',
-    'artifact_submitted',
-    'task_approved',
-    // v1.7.0：通过后立刻归档，journal 要留下这条痕迹
-    'task_auto_cancelled',
-  ]);
+  for (const expected of ['task_added', 'task_dispatched', 'artifact_submitted', 'review_assigned', 'task_approved']) {
+    assert.ok(types.includes(expected), `journal 应包含 ${expected}`);
+  }
+  const approved = core.readJournal({ taskId: 't-001' }).find((entry) => entry.type === 'task_approved');
+  assert.equal(approved.reviewer, 'ui');
+  assert.equal(approved.force, false);
 });
 
 test('核心：health 报告可写与状态机元数据', () => {
@@ -393,7 +464,7 @@ test('核心：自定义 maxArtifactBytes 限制读取', () => {
 test('核心：health 报告版本、收件箱与旁路统计', () => {
   const { core } = makeCore();
   const health = core.health();
-  assert.equal(health.version, '2.3.0');
+  assert.equal(health.version, '2.9.4');
   assert.deepEqual(health.inbox, { count: 0, latest: null, taskIds: [] });
   assert.equal(health.sidechannel.events, 0);
   assert.equal(health.sidechannel.estTokens, 0);
@@ -546,30 +617,31 @@ test('核心：ignoreRequest 关掉需求且幂等', () => {
 
 test('核心：setRole 改组织后拆解会挑到专职角色', () => {
   const { core } = makeCore();
-  assert.equal(core.roster().roles.length, 5);
-  const { role } = core.setRole({ id: 'frontend', capacity: 8 });
+  // makeCore 的测试夹具把 w1..w12（无 kinds，不参与自动挑角色）挂进技术中心，故此时是 2 个派单入口 + 12 个夹具角色。
+  assert.equal(core.roster().roles.length, 14);
+  const { role } = core.setRole({ id: 'tech-engineer', capacity: 8 });
   assert.equal(role.capacity, 8);
-  assert.equal(core.roster().roles.find((item) => item.id === 'frontend').capacity, 8);
+  assert.equal(core.roster().roles.find((item) => item.id === 'tech-engineer').capacity, 8);
 
   const { entry } = core.captureRequest({ message: { role: 'user', content: '给 landing 页加一个渐变动效背景' } });
   const { plan } = core.analyzeRequest({ requestId: entry.id });
   assert.equal(plan.kind, 'design');
-  assert.equal(plan.role, 'frontend', 'design 需求应落到前端，而不是什么都接的验收角色');
+  assert.equal(plan.role, 'tech-engineer', 'design 需求应落到技术工程师，而不是什么都接的验收角色');
 });
 
 test('core：rolePanel 汇总某个角色的卡、闸门、旁路日志与合并时间线', () => {
   const { root, core } = makeCore();
-  const a = core.addTask({ title: '前端改 hero', acceptance: 'min_bytes: 10', suggestedRole: 'frontend' });
-  core.dispatchTask({ taskId: a.id, workerId: 'frontend', targetFiles: [] });
+  const a = core.addTask({ title: '前端改 hero', acceptance: 'min_bytes: 1000', suggestedRole: 'tech-engineer' });
+  core.dispatchTask({ taskId: a.id, workerId: 'tech-engineer', targetFiles: [] });
   core.logEvent({ taskId: a.id, level: 'warn', message: '样式变量找不到，回退到 --dsw-alias-bg-layer-2' });
   const art = writeArtifact(root, 'hero.md', 'hero 区改成暗黑模式，复用既有 token。');
   core.submitArtifact({ taskId: a.id, artUrl: art, summary: '改完 hero', selfCheckResult: 'ok' });
 
   const b = core.addTask({ title: '后端加接口', acceptance: 'min_bytes: 10' });
-  core.dispatchTask({ taskId: b.id, workerId: 'backend', targetFiles: [] });
+  core.dispatchTask({ taskId: b.id, workerId: 'w1', targetFiles: [] });
 
-  const panel = core.rolePanel({ roleId: 'frontend' });
-  assert.equal(panel.role.id, 'frontend');
+  const panel = core.rolePanel({ roleId: 'tech-engineer' });
+  assert.equal(panel.role.id, 'tech-engineer');
   assert.equal(panel.counts.total, 1, '不该把后端卡算进前端');
   assert.equal(panel.counts.review, 1);
   assert.equal(panel.gate.passed + panel.gate.failed, 1);
@@ -585,71 +657,71 @@ test('core：rolePanel 汇总某个角色的卡、闸门、旁路日志与合并
   assert.ok(panel.timeline.length >= 3);
 
   // 用中文名也能定位；错误角色给出可读错误码与候选列表
-  assert.equal(core.rolePanel({ roleId: '前端' }).role.id, 'frontend');
+  assert.equal(core.rolePanel({ roleId: '技术工程师' }).role.id, 'tech-engineer');
   assert.throws(() => core.rolePanel({ roleId: 'nope' }), (error) => error.code === 'ROLE_NOT_FOUND');
   assert.throws(() => core.rolePanel({}), (error) => error.code === 'ROLE_NOT_FOUND');
 });
 
-test('核心：approve 默认完成即关闭，keepOpen 留档，关掉开关后回到 done', () => {
+test('核心：人工 approve 一律进入 done 不删档；keepOpen 与展示开关都不改记录', () => {
   const { root, core } = makeCore();
 
-  // 1) 默认：通过 → 归档（cancelled + autoClosed）
-  core.addTask({ title: 'A', acceptanceCriteria: 'require: ok' });
+  // 这些卡先让机器规则不通过，留在 review，专门验证人工强批后的兼容行为。
+  // 1) 默认：人工强批 → done；自动收起只发生在展示层
+  core.addTask({ title: 'A', acceptanceCriteria: 'forbid: ok' });
   core.dispatchTask({ taskId: 't-001', workerId: 'w1' });
   writeArtifact(root, 'a.txt', 'ok');
   core.submitArtifact({ taskId: 't-001', artUrl: 'a.txt' });
-  const auto = core.reviewTask({ taskId: 't-001', status: 'approve' });
-  assert.equal(auto.task.status, 'cancelled');
-  assert.equal(auto.task.autoClosed, true);
-  assert.equal(auto.autoClosed, true);
-  assert.equal(auto.task.cancelReason, '完成即关闭（自动）');
+  const auto = core.reviewTask({ taskId: 't-001', status: 'approve', force: true });
+  assert.equal(auto.task.status, 'done');
+  assert.equal(auto.task.autoClosed, false);
+  assert.equal(auto.autoClosed, false);
 
-  // 2) keepOpen：通过 → 留在 done，不归档
-  core.addTask({ title: 'B', acceptanceCriteria: 'require: ok' });
+  // 2) keepOpen：通过 → 仍是 done，留档标记不改变状态
+  core.addTask({ title: 'B', acceptanceCriteria: 'forbid: ok' });
   core.dispatchTask({ taskId: 't-002', workerId: 'w1' });
   writeArtifact(root, 'b.txt', 'ok');
   core.submitArtifact({ taskId: 't-002', artUrl: 'b.txt' });
-  const kept = core.reviewTask({ taskId: 't-002', status: 'approve', keepOpen: true });
+  const kept = core.reviewTask({ taskId: 't-002', status: 'approve', keepOpen: true, force: true });
   assert.equal(kept.task.status, 'done');
   assert.equal(kept.task.autoClosed, false);
   assert.equal(kept.autoClosed, false);
 
   // 3) 关掉开关：连 keepOpen 都不用，就停在 done
   core.setSettings({ autoCancelOnDone: false });
-  core.addTask({ title: 'C', acceptanceCriteria: 'require: ok' });
+  core.addTask({ title: 'C', acceptanceCriteria: 'forbid: ok' });
   core.dispatchTask({ taskId: 't-003', workerId: 'w1' });
   writeArtifact(root, 'c.txt', 'ok');
   core.submitArtifact({ taskId: 't-003', artUrl: 'c.txt' });
-  const off = core.reviewTask({ taskId: 't-003', status: 'approve' });
+  const off = core.reviewTask({ taskId: 't-003', status: 'approve', force: true });
   assert.equal(off.task.status, 'done');
   assert.equal(off.task.autoClosed, false);
 
-  // 统计口径：done 要含归档卡，archived 单独给出
+  // 统计口径：三张卡都真实完成，全部在 done，归档数不再增长
   const snapshot = core.boardSnapshot({ projectId: 'main' });
   const stats = snapshot.projects[0].stats;
-  assert.equal(stats.archived, 1);
-  assert.equal(stats.done, 3, 'done = 留档 2 张（t-002/t-003）+ 归档 1 张（t-001）');
-  assert.equal(stats.cancelled, 1);
-  assert.equal(snapshot.projects[0].lanes.done.length, 2, '归档卡不进泳道，留档卡在 done 泳道');
+  assert.equal(stats.archived, 0);
+  assert.equal(stats.done, 3);
+  assert.equal(stats.cancelled, 0);
+  assert.equal(snapshot.projects[0].lanes.done.length, 3, '所有完成卡都在 done 泳道，由展示层决定是否收起');
 });
 
-test('核心：归档卡仍然能收结果，也能被 rolePanel 看到', () => {
+test('核心：完成卡仍然能收结果，也能被 rolePanel 看到', () => {
   const { root, core } = makeCore();
-  core.addTask({ title: 'A', acceptanceCriteria: 'require: ok', suggestedRole: 'frontend' });
-  core.dispatchTask({ taskId: 't-001', workerId: 'frontend' });
+  core.addTask({ title: 'A', acceptanceCriteria: 'require: ok', suggestedRole: 'tech-engineer' });
+  core.dispatchTask({ taskId: 't-001', workerId: 'tech-engineer' });
   writeArtifact(root, 'a.txt', 'ok');
   core.submitArtifact({ taskId: 't-001', artUrl: 'a.txt', summary: '做完了' });
-  core.reviewTask({ taskId: 't-001', status: 'approve' });
+  core.reviewTask({ taskId: 't-001', status: 'approve', reviewer: 'ui' });
 
   const collected = core.collectResults({ projectId: 'main' });
   assert.equal(collected.stats.done, 1, 'approve 后立刻收结果不能丢');
-  assert.equal(collected.stats.archived, 1);
+  assert.equal(collected.stats.archived, 0);
   assert.equal(collected.results.length, 1);
   assert.equal(collected.results[0].id, 't-001');
   assert.equal(collected.results[0].summary, '做完了');
   assert.equal(collected.inWorkCount, 0);
 
-  const panel = core.rolePanel({ roleId: 'frontend' });
+  const panel = core.rolePanel({ roleId: 'tech-engineer' });
   assert.equal(panel.counts.total, 1);
   assert.equal(panel.gate.passed, 1);
 });
@@ -660,17 +732,17 @@ test('核心：建卡即自动派人——识别类型后派给对应部门，�
   // 文档活应派给文档角色，而不是笼统派给第一个角色
   assert.equal(doc.status, 'work');
   assert.equal(doc.autoDispatch.ok, true);
-  assert.equal(doc.autoDispatch.workerId, 'docs');
+  assert.equal(doc.autoDispatch.workerId, 'tech-engineer');
   assert.equal(doc.autoDispatch.kind, 'doc');
-  assert.equal(doc.workerId, 'docs');
+  assert.equal(doc.workerId, 'tech-engineer');
   // 返回的是自动派发之后重新读出来的卡，不能出现「status: queue 但派发成功」的自相矛盾
   assert.equal(core.listTasks({ status: 'work' }).count, 1);
 
   const research = core.addTask({ title: '调研同类插件的组织编排做法', acceptanceCriteria: 'min_bytes: 200' });
-  assert.equal(research.autoDispatch.workerId, 'research');
+  assert.equal(research.autoDispatch.workerId, 'tech-engineer');
 
   const code = core.addTask({ title: '把首页横幅换成新的活动图并加埋点', acceptanceCriteria: 'min_bytes: 200' });
-  assert.equal(code.autoDispatch.workerId, 'frontend');
+  assert.equal(code.autoDispatch.workerId, 'tech-engineer');
 
   // journal 里要看得出「是谁派的」，否则事后排查只能靠猜
   const events = core.readJournal({ limit: 20 }).filter((entry) => entry.type === 'task_auto_dispatched');
@@ -706,7 +778,7 @@ test('核心：自动派发失败要留痕但不能把卡弄丢（锁冲突场�
   // 卡还在，且能人工派发
   assert.equal(core.listTasks({ status: 'queue' }).count, 1);
   core.unlockResource({ resourcePath: 'src/hero.jsx', agentId: 'other-worker' });
-  const manual = core.dispatchTask({ taskId: blocked.id, workerId: 'frontend' });
+  const manual = core.dispatchTask({ taskId: blocked.id, workerId: 'tech-engineer' });
   assert.equal(manual.task.status, 'work');
   assert.ok(core.readJournal({ limit: 20 }).some((entry) => entry.type === 'task_auto_dispatch_failed'));
 });

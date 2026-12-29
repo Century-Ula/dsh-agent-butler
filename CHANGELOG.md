@@ -4,6 +4,194 @@ All notable changes to `dsh-agent-butler` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 versions follow [SemVer](https://semver.org/lang/zh-CN/).
 
+## [2.9.4] - 2026-12-29
+
+截图里那排「待人工 + 指派失败 SPAWN_FAILED」的监督单：不是插件坏了，是**宿主工位满**被写成了
+「指派失败」，而且交人工之后只能转交或关掉。这一版把原因写准、把退路打开。
+
+### Fixed
+
+- **容量拒绝被记成 SPAWN_FAILED（`lib/core.js`）**：journal 里 150 条 `SPAWN_FAILED`，reason 几乎全是 `subagent limit reached (active child limit: 6)`——共享工位满，不是管理者角色坏了。现在这类失败记 `managerError='CAPACITY_WAIT'` + `managerDetail`（宿主原话）+ `capacityWait:true`，派成功时三者一起清掉；真·角色错误仍按原码记录。
+- **交人工单是死胡同（`lib/core.js`）**：`retryOversight()` 只挑 `status='unassigned'`，面板上 human 单点「重试指派」永远不动。现在 `force:true`（人主动点按钮）会把还有 `assigneeRole` 的 human 单拉回队列（清失败码、退避归零、history 留 `revived`），返回 `revived` 张数；定期补派（`force=false`）不碰 human——那是等人裁决的，不是等工位。
+- **升级后旧失败码粘住（`lib/core.js`）**：升级/交人工时把旧 `managerError` 搬进 history（`cleared_assign_error`）再清空，面板不再把「已交人工」渲染成「指派失败」。
+
+### Changed（面板）
+
+- **失败码说人话（`lib/client.js`）**：新增 `ASSIGN_ERROR_LABELS`——`CAPACITY_WAIT`→「宿主工位已满」、`NO_HOST`→「宿主未就绪」、`SPAWN_FAILED`→「管理者会话没起来」…；容量类用中性标签并单独成句「等空位后会自动重试，也可点『重试指派』立即再试」，不再是红色「指派失败」。
+- **每张交人工单自带「重试指派」**：不必先转交或关掉；分区统计新增「待人工 N 张可重试」，重试结果回报「复活交人工 N 张」。
+
+### 回归与版本
+
+- 新增 `tests/v294-oversight.test.mjs`（6 项：容量记 CAPACITY_WAIT、成功时清标记、force 复活 human 且不碰无角色单、force=false 不复活、升级清旧码进 history、面板文案与按钮形状）；全量 **422/422**，`arch-spec --check` 无漂移；版本号三处同步至 2.9.4。
+
+## [2.9.3] - 2026-12-29
+
+把面板「架构」页那张一直挂着「计划中」的卡接完：`feature:panel-tree`（架构树状图）从
+`status:'idle'` 改为已实现。画布骨架（双侧脑图 + 折叠 + 缩放）本就在，这版补的是它缺的三块——
+服务端统计上屏、节点详情可读、状态名与实现对齐。
+
+### Added（渲染侧补齐）
+
+- **服务端 `stats` 上屏（`lib/client.js`）**：`/api/architecture` 早就返回 `stats`（`treeStats()` 去重后数工具与路由），面板却只画本地节点计数，工具/路由数从未显示，也没人核对两边口径。现在顶栏是「节点 N · 模块 M · 功能项 F · 工具 T · 路由 R」；若服务端 `modules/features` 与画布计数不一致，直接打一条「统计口径不一致：服务端 a/b，画布 c/d」告警。
+- **节点详情卡（`lib/client.js`）**：旧版 `note / items / deps` 只能靠 SVG 悬停 `title` 看，等于没写。现在画布下方有只读详情卡，列出选中节点的状态、`file`、`note`、`items` 清单与跨层依赖（依赖目标翻成节点标题），并在详情卡里提供「折叠此支 / 展开此支」。
+- **交互改为单击选中、双击折叠**：原单击对 `hasChildren` 节点直接折叠，选不中节点、详情永远出不来。现在单击一律选中（节点加 `.selected` 高亮），双击才折叠；`archPick` 在载入/刷新后回到根节点，详情不会空着。
+- **手动「刷新」按钮**：架构页是只读快照，切页只拉一次；加了刷新按钮，改完架构规格不必重启面板。
+
+### Changed（规格与版本）
+
+- **`lib/architecture.js`**：`feature:panel-tree` 去掉 `status:'idle'`，description 写清 v2.9.3 接完的范围，items 增列「note / items / deps 详情卡」。整棵树现已无「计划中」节点。
+- 版本号三处同步（`lib/config.js`、`lib/architecture.js`、`package.json`）+ `tests/core.test.mjs` 断言 → **2.9.3**。
+
+### 回归与版本
+
+- 新增 `tests/v293-arch-panel.test.mjs`（3 项：规格里不再有 idle 节点、真实 `ARCHITECTURE` 树能被 `layoutMindmap` 完整摆出且计数与 `treeStats` 同口径（33 功能项 / 7 模块 / 30 工具 / 30 路由）、源码形状守住详情卡与双击折叠）；`tests/client.test.mjs` 追加一项交互回归（stats 上屏、单击选中不折叠、详情出 note/items/deps、双击折叠、漂移告警）。全量 **416/416** 通过，`arch-spec --check` 无漂移。
+
+## [2.9.2] - 2026-12-29
+
+只做一件事：把**模型上下文**里的钱省下来。2.9.0/2.9.1 压的是面板载荷与磁盘，模型侧一直没动；
+实测 563 张卡时，工具返回文本 + 每请求都带的工具 schema 才是 token 大头。
+
+### Changed（模型侧瘦身）
+
+- **`butler_list_tasks` 默认分页（`lib/tools.js`、`lib/core.js`）**：旧版一调就把 563 张卡逐行渲染成 81.8KB（≈27k token）塞进上下文。现在默认只发 40 行 + 总数，末行给出 `offset=<next>` 翻页锚点；新增 `limit`（0=全部）与 `offset`；`core.listTasks()` 不带 `limit` 时仍返回全量，`count` 语义不变（总数，另给 `shown/truncated/nextOffset`）。线上全量一次从 ≈27k token 降到 ≈1k。
+- **30 个工具 schema 压缩（`lib/tools.js`）**：描述与参数说明统一改成短句（`butler_settings` 2,558B→1,413B、`butler_roster` 2,487B→1,535B、`butler_dispatch_task` 1,666B→1,112B…），总数 22,441B → 18,169B（−19%，每请求省 ≈1.4k token）。工具数、参数名、枚举、必填项全部不变。
+- **`butler_watchdog` 折叠 info 级（`lib/tools.js`）**：旧版把每条 `retry_backoff` 的 detail + hint 都打出来（3.6KB 里大半是它）。现在 error/warn 照旧逐条带处置提示，info 只留一行「另有 N 条例行提示（kind）」。`core.watchdog()` 返回值不变，面板与巡查逻辑不受影响。
+
+### 回归与版本
+
+- 新增 `tests/v292-token.test.mjs`（5 项：默认 40 行与翻页锚点、`limit`/`limit:0`、`core.listTasks()` 仍全量、info 折叠、schema 总量 < 19KB 且每个描述仍 > 40 字）；全量 **412/412** 通过，`arch-spec --check` 无漂移；版本号三处同步至 2.9.2。
+
+## [2.9.1] - 2026-12-29
+
+2.9.0 之后的第二刀：把 2.9.0 复查时留下的六处「看着有、其实永远不生效」的缺陷收口。
+
+### Fixed
+
+- **`status='human'` 不在监督单枚举里，25 张单没人收口（`lib/oversight.js`）**：找不到可审角色时单子会被标成 `human`（交人工），但 `OVERSIGHT_STATUSES` 没这一项，`pruneOversight()` 与前端状态表都把它当未知状态。现在进枚举并注明语义；它仍属未结（`OVERSIGHT_TERMINAL` 不含它），任务终态后会被 prune 关闭。
+- **`unassigned` 监督单每轮重打一遍（`lib/core.js`）**：线上 16 张未分配单 + 31 条 `oversight_assign_failed`，全是定时补派把同一批单反复打到宿主上滚出来的。新增按单指数退避 `assignAttempts` / `retryNotBefore`（1/2/5/10/20/30 分钟封顶），成功即清零；`retryOversight()` 尊重退避、返回值新增 `skipped`（面板据此区分「没活」与「在退避」）。顺带修掉一个真 bug：`force:true`（面板「重试指派」）原来因过滤条件写反而**永远什么都不试**。
+- **巡查永远显示「0 条规则失败」（`lib/core.js`、`lib/watchdog.js`）**：卡片投影 `gate` 里没有 `failed` 字段，`watchdog` 读 `task.gate.failed` 拿到 `undefined`。现在投影带 `failed`（失败条数）与 `failedRules`（前 3 条 `[kind] detail`），巡查据此报数并把第一条失败规则写进 detail。
+- **`error_burst` 几乎不可能触发（`lib/watchdog.js`）**：它数的是 `entry.severity === 'error'`，而 journal 条目根本没有 `severity` 字段（严重级别由 `log-labels` 按 `type` 推出）。改为 `severityOf(type) === 'error'`，并额外把「warn 级但带失败码」（`FAIL|THREW|ERROR|CAP|QUOTA`）计入。
+- **归档 jsonl 只增不减（`lib/store.js`、`lib/core.js`）**：`board-archive.jsonl` / `oversight-archive.jsonl` 没有轮转。新增 `store.rotateArchiveIfNeeded()`：超过 `ARCHIVE_MAX_BYTES`（20MB）整文件改名为 `.1`（只留一代），任务归档与监督单归档两处写前都调用。
+- **每次写板都整板 2 缩进重写 3MB（`lib/store.js`）**：新增 `BIG_BOARD_TASKS`（200）：超过就紧凑 JSON 落盘（3MB → 约 1.8MB，写盘与后续 parse 同步变小），小板子仍保留缩进给人看；读回内容与顺序不变。
+
+### 回归与版本
+
+- 新增 `tests/v291-upgrade.test.mjs`（7 项：human 枚举与下发、按单退避与 force、退避递增封顶、闸门失败条数投影与巡查报数、`error_burst` 判级、归档轮转、大板紧凑落盘可回读）；全量 **407/407** 通过，`tools/arch-spec.mjs --check` 无漂移，`lib/*.js` 语法检查通过；版本号三处同步至 2.9.1。
+
+## [2.9.0] - 2026-12-29
+
+全模块复查后的一轮「止血 + 瘦身」：把会**吞掉需求**和会**浪费宿主名额**的两类问题收口，并把
+每 500ms 一轮的轮询载荷与每次请求都带的工具 schema 压下来。
+
+### Fixed
+
+- **环境性失败把需求静默删掉（`lib/queue-cleanup.js` 语义不变，`lib/index.js`、`lib/settings.js`）**：`SPAWN_FAILED` / `ASSIGN_FAILED` / `WORKER_CAP` 这些「失败证据」线上几乎全部来自宿主环境（子会话名额满、父会话离线），卡本身是好的，旧版却按「永久失败」直接 `cancelTask`——线上 35 条 `queue_cleanup_record`、278 张 `auto_cleanup*` 噪声卡，都是这么来的。新增设置 `autoDeleteFailedQueueTasks`，**默认 false**：定时器到点直接跳过，卡留在待处理看得见。确需清板时 `butler_settings{auto_delete_failed_queue_tasks:true}`。
+- **宿主真实名额 6 被写死成 8，导致「名额满」被当成角色坏了（`lib/call-policy.js`、`lib/core.js`、`lib/settings.js`）**：宿主报 `subagent limit reached (active child limit: 6)`（`cordis.patch.yml` 的 `maxActiveSubagents: 6`）。旧版 `hostChildLimit` 默认 8，于是每次派发都以为有余量，把注定被拒的申请打到宿主上，再被 `hardFailureOf` 归成 `'capacity'` → 整角色冻 5/15/45 分钟 + `spawnFailCount` 累到 2 直接 `spawn_blocked`（线上 33 次 `subagent_hard_failure hard:"capacity"`、9 次 `HARD_FAILURE_COOLDOWN`）。现在：默认对齐 6；新增 `capacityLimitOf()` / `isCapacityRejection()`；容量拒绝走「回队列 + 1/2/5 分钟短退避 + **不记失败次数**」；`#learnHostCapacity()` 从宿主报错里学到真实上限并写进设置（存量 `settings.json` 里等于旧默认 8 的值一次性迁移到 6，显式写入过的值不覆盖）。
+- **跑超 10 分钟的任务文件锁自然失效，另一张卡能并发改同一个文件（`lib/core.js`）**：`core.heartbeat()` 原来只续租约不续锁（锁 TTL 固定 10 分钟）。现在续租时一并刷新「本卡自己持有」的锁（按 `taskId` 匹配，别人的锁不碰），返回 `locksRefreshed`。
+- **自动拆卡的验收永远过不了闸门（`lib/ingest.js`）**：`suggestAcceptance()` 会把整句中文要求里的短语当 `require:` 硬规则（如 `require: 情绪或提问时不要硬套五段`），工件不可能逐字包含，闸门永远不过、卡永远卡在待自查。现在中文锚点降级为「参考锚点（不机检）：…」提示行，只有标识符式锚点（英文/含 `_-./`）才做硬规则；`min_bytes` / `file:` 仍照旧。
+- **`Unexpected token '<'`（`lib/client.js`）**：宿主/网关出错时返回 HTML 错误页，卡片「展开全文」「自查」直接 `response.json()` 只会抛这句没信息量的话。统一走 `readJson()`：先读文本再解析，失败时报状态码与正文首行，并提示「多半是网关/会话失效」。同时 `call` / `fetchPoll` / `fetchBoard` 也改用它。
+
+### Changed（载荷与 token 瘦身）
+
+- **`/api/poll` 载荷 2059KB → 380KB（−82%）**：562 张卡里 460+ 张是终态卡，旧版每 500ms 把 `acceptance_criteria` / `desc` / `artifact` / `lease` / `mandate` / `gate` 全文重发一遍。现在终态卡（`done` / `cancelled` / `autoClosed`）在载荷里只发列表行（`id/title/status/roleName/autoClosed/cancelReason/updatedAt/slim:true` …），点开时按需 `GET /api/task?task_id=` 取整张卡（新增路由 + `core.taskDetail()`，前端 `DoneTask` 展开时自动拉取）。
+- **已结监督单不再随轮询下发**：`boardSnapshot` 只带未结监督单，已结数量给 `oversightCounts{total,open}`（线上 351 张里 269 张是 `closed`，前端从来只渲染未结的）。
+- **工具 schema 与 Router 规范压缩**：14 个工具的顶层 `description` 改写为等价短句（`butler_watchdog` 580→约 300 字节、`butler_dispatch_task` 544→约 330），`ROUTER_PROMPT` 9,046 → 6,221 字节；语义、错误码、默认值一条没删。
+- **回归与版本**：新增 `tests/v290-upgrade.test.mjs`（7 项：容量拒绝分类与学习、终态卡瘦身与 `taskDetail`、监督单过滤、续租续锁、中文锚点降级、删卡默认关闭），路由 29 → 30（`/api/task`），log-labels 69 → 71（`host_capacity_learned` / `capacity_wait`），版本号同步至 2.9.0；全量 400/400 通过，`tools/arch-spec.mjs --check` 无漂移。
+
+## [2.8.1] - 2026-12-29
+
+2.8.0 上线（宿主重启加载新版本）后立刻暴露的一类遗留：**卡上挂着上一进程的执行体**。
+
+### Fixed
+
+- **宿主重启后 23 张卡卡在「执行中」却没人干（`lib/core.js`、`lib/index.js`）**：重启会带走上一进程里开着的全部 worker 会话，但卡上仍留着 `workerSession` 与一份**尚未到期**的租约（默认 30 分钟）。这段时间里：`sweepStrandedWork()` 只管「没有 `workerSession`」的空占位，所以不碰；巡查要等租约过期才判失联；管理者再回收一轮。面板就一直写「Worker 作业中…」。新增 `core.sweepOrphanWorkers()`：在 **apply 且换了进程**（`lib/index.js` 用 `.dsh-butler/host.pid` 对比 `process.pid`）时，把「`work` + 有 `workerSession` + 未被 `spawnBlocked` 钉住」的卡清掉会话/租约、释放任务锁、回队列并写 60 秒 `retryNotBefore`，交给到期重派 sweep 重开执行体。同进程热重载不触发，避免和还在跑的执行体抢活；`spawnBlocked`（人为钉住）与无会话的卡不动。
+- **回归与版本**：新增 `tests/v281-orphan.test.mjs`（2 项：收回边界 + 幂等、journal 记账），log-labels 67 → 69（`orphan_requeued` / `orphan_sweep`），版本号同步至 2.8.1；全量 393/393 通过，`tools/arch-spec.mjs --check` 无漂移。
+
+## [2.8.0] - 2026-12-28
+
+线上收件箱面板（项目 main · 167 张卡）暴露的四类问题，一次收口。
+
+### Fixed
+
+- **「执行中」里有大量没人干的卡（`lib/core.js`、`lib/watchdog.js`、`lib/client.js`）**：工位已满（`WORKER_CAP`）时 2.7.x 把卡留在 `work`，而 `retryCooledTasks` 只看 `queue + retryNotBefore`，于是这些卡永远没人回头处理——面板写着「Worker 作业中…」，实际没有任何会话在干，只能等租约过期再由管理者回收（管理者会话本身也要抢同一个并发名额）。现在：`WORKER_CAP` 直接回队列并写 `retryNotBefore`（1/2/5 分钟退避，`capWaitCount` 计数），新增 `sweepStrandedWork()` 兜底回收历史遗留的同类卡，巡查新增 `no_session` 发现，卡片按证据显示「无执行体（WORKER_CAP），等待 sweep 收回重派」/「租约已过期」，没有执行体时「续租」按钮禁用（原来会给一张没人干的卡无限续命）。`DISABLED` / `NO_HOST` 仍然留在 `work`——那是「只记账派发」的形态。
+- **顶部「已完成 143」与泳道「已完成 120 条」永远对不上（`lib/core.js`）**：旧版「完成即收桌」留下的 `autoClosed` 卡状态是 `cancelled`，统计把它们算进 `done`，泳道却只放 `status === 'done'`。现在 `autoClosed` 归入 done 泳道，泳道条数与顶部统计同口径。
+- **卡片上只看得到「…[截断 31 字]」（`lib/core.js`、`lib/routes.js`、`lib/client.js`）**：轮询载荷里工件摘要压到 300 字且没有任何展开入口，驳回意见同样放不下。新增 `GET /api/task-text?task_id=`（不进 500ms 轮询）+ 卡片「展开全文 / 收起全文」；`#publicTask` 补 `artifact.summaryChars` / `summaryTruncated` / `lastFeedbackChars`，前端据此判断是否需要展开。
+- **收件箱误捕获（`lib/ingest.js`、`lib/sessions.js`）**：线上最近 15 封需求里有 9 封是宿主注入或模型自己的草稿。新增过滤：Harness 重启续跑提示、`<goal_round>` / `<goal_complete>` 目标循环注入、「You are repeating the exact same tool call」告警、「时间线 · 工作控制」通知；`isMetaDraft()`（命中 ≥2 个扩写草稿标记才判为草稿，避免误杀真需求）；`isLowSignal()` 挡掉裸路径 / 裸链接 / 裸会话 id。斜杠命令仍归 `command`。
+- **board.json 长期 3.1MB、10 个残留 tmp 约 30MB、494 张监督单里 96 张永远关不掉（`lib/core.js`、`lib/store.js`、`lib/index.js`）**：归档加一档「噪声终态卡」——`auto_cleanup*` 取消的卡 1 天即可归档（原来 7 天阈值对最近一周产生的 278 张噪声卡等于永不归档）；新增 `pruneOversight()` 自动关闭已不可能被处理的孤儿单（绑定任务已终态/不存在，或指派角色已不在组织里）并把关闭满 3 天的单搬进 `oversight-archive.jsonl`，dryRun 只读不落盘；`store.sweepStaleTmpFiles()` 在启动时清掉超过 30 分钟的 `board.json.*.tmp`。
+- **回归与版本**：新增 `tests/v280-upgrade.test.mjs`（9 项），路由 28 → 29、log-labels 64 → 67、版本号同步至 2.8.0；全量 391/391 通过。
+
+## [2.7.2] - 2026-12-25
+
+### Fixed
+
+- **已完成展开区条目被压成空白细条（`lib/client.js`）**：`.ab-done-item` 改为 `flex:0 0 auto;box-sizing:border-box;min-height:46px`，在 `max-height:38vh` 的纵向滚动区内不再参与压缩；每条保持 44–48px 正文行，显示箭头、卡片 ID · 标题与负责人/组织。
+- **回归与版本**：`tests/done-collapse.test.mjs` 补充非收缩、外框最小高度与正文滚动契约；`tests/client.test.mjs` 补充 24 条已完成卡真实 React 渲染断言（24 个独立条目、全部标题可见）；版本同步至 2.7.2。
+
+## [2.7.1] - 2026-12-25
+
+### Fixed
+
+- **组织页部门/职位区被压扁（`lib/client.js`）**：新增 `.ab-org-tree` / `.ab-org-oversight` / `.ab-org-order`，组织页只保留根 `.ab-panel` 为滚动容器；部门/职位区按自然高度参与外层滚动，不再使用内层 `ab-panel`、`maxHeight:280px` 与独立滚动条，矮视口下不会只剩上下 padding。
+- **技术负责人等组织节点从表中消失（`lib/client.js`）**：新增纯展示模型 `buildOrgRows(roster)`，组织表改为遍历全部职位，按「组织职位 / 部门/组 / 常驻 Agent 类 / 接受类型或职责 / 负载或监督单 / 状态」展示 5 个组织节点与 3 类常驻 Agent。管理岗显示「管理岗」及监督单负载，人工根显示「人工节点（不创建 Agent）」，不再标成红色「不可派发」；派单岗仍显示在制/容量与进度条，缺失字段降级显示。
+- **回归与版本**：`tests/client.test.mjs` 新增真实 lean 汇总展示模型、缺失字段/未归属/超载降级与组织页真实渲染/CSS 契约测试；版本同步至 2.7.1。
+
+## [2.7.0] - 2026-12-25
+
+### Changed
+
+- **组织定稿精简版（`lib/org-templates.js`、`lib/roster.js`）**：唯一模板 `lean`，2 个一级部门（技术中心、综合行政部）、2 个二级组（技术组、行政前台组）、5 个组织节点（含人工根 `gm`）与 3 类常驻 Agent（`tech-lead`、`tech-engineer`、`admin-frontdesk`）。删除旧 enterprise（27 部门 / 131 职位）与 simple（6 部门 / 21 职位）模板及旧 `enterprise.*` 管理岗。
+- **派单入口合并**：仅 `tech-engineer`（14 席，接受 code/doc/research/design/ops）与 `admin-frontdesk`（6 席，接受 admin）可接交付卡；`tech-lead` / `admin-head` 只负责终审与巡查，`gm` 为人工根节点。`ingest.KINDS` 新增 `admin`，行政/后勤/前台等关键词归行政；无匹配角色返回 `null` 并留在队列，不再硬塞第一个启用角色。
+- **旧数据迁移与隔离**：插件启动或调用 `migrateRosterFile` 时把旧 `roster.json` 备份为 `roster.json.pre-v2*.bak` 并规范化成 lean；旧五 lane id 仅作读取迁移别名，不再进入组织或可派单列表；`apply_template` 旧 `enterprise`/`simple` 仅作兼容入口并统一收敛为 `lean`，未知模板抛 `INVALID_TEMPLATE`。
+- **测试与文档**：更新 Core、工具、看板客户端与各回归测试至新组织，新增 `tests/roster-migration.test.mjs`；README、架构说明与 Router 提示词同步定稿组织。版本号三处同步至 2.7.0。
+
+## [2.5.0] - 2026-12-24
+
+### Added
+
+- **角色与组织归属**：`addTask` / `ingestRequest` 建卡前解析角色与部门，写入 `roleId / roleName / organizationId / organizationName` 快照；未知、停用或未挂部门的角色抛 `OWNERSHIP_REQUIRED` 且不落半张卡。卡片在待处理、进行中、待自查及各阶段常显角色、组织标签。
+- **部门维护**：`butler_roster` 新增 `create_department` / `rename_department` / `delete_department`，组织页支持新增、改名、删除部门与按部门新增职位。仅空部门（无启用职位）可删，停用后可删，历史卡保留归属快照。
+- **拆解上限**：新增 `max_cards_per_request`（默认 20，范围 1–20，`settings` 路由与工具均可读写）；枚举需求不再静默截断，超出上限整封抛 `TOO_MANY_CARDS`，不改 board、不丢需求。
+
+### Changed
+
+- **自动删除物理落地**：待处理需求到期清理改为从 `requests.jsonl` 主台账删除并同步移除 open 镜像；关闭 `auto_delete_pending_requests` 只停清理。
+- **已完成收起**：`auto_cancel_on_done` 默认开启时已完成泳道收成顶部 46px 矮条（点击展开），单卡 44–48px 可展开详情；关闭后完整展示且刷新保持；状态仍为 done，不删档。
+- **版本同步**：`package.json`、`lib/config.js`、`lib/architecture.js` 升至 2.5.0。
+
+### Tests
+
+- 新增 `tests/organization-ownership.test.mjs`：归属快照、非法角色零落卡、枚举全保留与超限回滚、部门增改删、设置持久化、已完成收起 UI 契约。
+
+## [2.4.0] — 2026-12-24
+
+### Added
+
+- **权力上移：终审与巡查由直接上游管理者执行（`lib/oversight.js`、`lib/core.js`、`lib/executor.js`）**：`butler_submit_artifact` 不再自动通过，每次提交生成绑定直接上游管理者的 `review` 监督单，由宿主在独立 `manager-*` 会话执行。只有绑定会话可通过 `butler_manager_review` 终审；硬闸门未过或可机判规则为零只能打回/上报；打回必须带 `feedback` 并自动重派原执行角色。新增 `butler_manager_escalate`、超期自动升级与升级到人工的收口链路。
+- **巡查处置单（`lib/core.js`、`lib/routes.js`）**：`runPatrol`/`watchdog` 发现经稳定指纹去重后归口给任务执行者或职能的直接上游，管理者用 `butler_manager_patrol` 执行 `nudge` / 仅一次 `extend` / 条件受控的 `reclaim` / 子树内 `adjust_capacity ±1` / `resolve`（需复查问题消失）/ `escalate`。新增 `GET|POST /dsh-agent-butler/api/oversight` 与 `butler_patrol` 只读查看；Router 的 `butler_reclaim_stale` 调用返回 `ROUTER_NOT_PATROL`。
+- **组织扩编与模板（`lib/org-templates.js`、`lib/roster.js`）**：默认 `enterprise` 模板提供 27 个部门、131 个职位（含五条兼容交付产线）；`simple` 模板提供 6 个部门、21 个职位。管理职位不占交付容量，只有启用且可派单的执行职位接卡；`butler_roster` 支持 `parent_id` / `department_id` / `duties` / `oversight_capacity` / `dispatchable` 与 `action:'apply_template'`。
+- **界面与测试**：组织页展示部门/职位树与负载；待自查/巡查页展示监督单、绑定管理者与处置动作。工具测试覆盖 30 个工具规格、提交→管理者打回→自动重派→再提交→管理者通过全流程；新增权力归属与注册回归。
+
+### Changed
+
+- **Router 不再拥有终审权（`lib/tools.js`、`lib/config.js`）**：`butler_review_task` 保留旧参数规格但调用即抛 `ROUTER_NOT_REVIEWER`；`butler_submit_artifact` 返回 `reviewAssignment`，不再自动批准或关闭。Router 系统提示词改为只拆分派、只读查看 watchdog/patrol、如实报告卡点。
+- **版本同步**：`package.json`、`lib/config.js PACKAGE_VERSION`、`lib/architecture.js` 均同步至 2.4.0，health 版本断言随之更新。
+
+### Added（前序积压清理，随 2.4.0 发布）
+
+- **积压巡查（`lib/backlog.js`、`lib/core.js`、`lib/index.js`）**：启动 15 秒后首扫，此后每 60 秒全量扫描主台账全部 `open` 需求。同会话有未终态工作时自动拆解并派发；无工作时标记待清理，首次命中起固定 5 分钟（不开放配置）后置为 `ignored`，期间出现工作则转为派发并撤销标记。已有同源任务卡时只补齐需求状态，不重复建卡或派发。关闭自动拆解派发时暂停处理且不重置截止时间。
+- **收件箱跨进程写锁与原子状态写入（`lib/requests.js`）**：新增 `requests.jsonl.lock`（过期/死进程锁可回收、同进程嵌套重入）、`updateRequest/updateRequests` 均在锁内重读并原子写回；open 热点镜像增加主台账签名校验，失效时回读主台账，避免并发清理、手动拆解和新需求入箱互相覆盖。
+- **可观测日志（`lib/backlog.js`、`lib/log-labels.js`）**：每轮记 `backlog_scan_completed`，有清理时记 `request_cleanup_completed`（时间、数量、需求编号），复用已建卡记 `request_reconciled`，单条失败与锁冲突记 `request_auto_failed` 并继续本轮；补齐四类中文标签。
+- **测试与文档**：新增 `tests/backlog.test.mjs`（10 项），补充客户端入口与日志词表回归，更新本文件与 `README.md` 的操作/验证说明。
+
+### Changed
+
+- **界面入口去重（`lib/client.js`、`server/kanban-standalone.html`）**：删除重复的「自动派发」设置勾选框，只保留「自动拆解派发」。修正该开关的保存路径为插件自己的 `${API}/settings`，保存后显示明确的开启/关闭提示并刷新；关闭时后台巡查暂停拆卡与清理，保留积压信件等人工处理。
+- **手动拆解同源需求（`lib/core.js`）**：`ingestRequest` 统一走收件箱锁；若上次已建卡但未收尾，只补状态并复用原卡，不再产生重复任务。
+
+### Fixed
+
+- 修复「自动拆解派发」勾选无响应：旧前端把设置 POST 到宿主根路径 `/settings`，未命中插件路由。
+
 ## [2.3.2] - 2026-12-16
 
 - 发布维护：升级版本，同步健康检查/架构版本常量，修复发布包枚举并补齐校验；功能逻辑不变。

@@ -1,11 +1,11 @@
 # 树状架构图契约（`dsh.plugin-tree/1`）
 
-从 v2.3.0 起，**新插件默认以树状架构图呈现**：`spec` 与代码同一次提交，
+架构页以**双侧思维脑图**呈现同一棵树：`spec` 与代码同一次提交，
 `tools/arch-spec.mjs --check` 负责拦住「图画得出来、事实已经漂移」的情况。
 
 这份文档是契约本身，不是渲染说明。渲染端（Web 面板 `lib/client.js` 的
-`layoutTree()` 与独立看板 `server/kanban-standalone.html` 的 `layoutTree()`）
-都只消费同一棵树，不允许各自发明字段。
+`layoutMindmap()` 与导出器 `tools/export-mindmap.mjs`）都只消费同一棵树，
+不允许各自发明字段。
 
 ---
 
@@ -87,22 +87,26 @@
 
 ## 3. 布局与连线规则
 
-`layoutTree(tree, collapsedIds)` 是纯函数（不碰 DOM、不读时间），
-Web 面板与独立看板各有一份等价实现：
+`layoutMindmap(tree, collapsedIds)` 是纯函数（不碰 DOM、不读时间），
+Web 面板与导出脚本共用同一份坐标结果：
 
-- **竖向三层**：`y = PAD + (depth - 1) * (H + GAP_Y)`，节点 `176 × 58`，
-  横向间距 `26`，纵向间距 `76`，画布内边距 `24`；
-- **叶子铺 x**：按先序从左到右铺开，兄弟之间留 `GAP_X`；
-- **父居子中**：父节点的 x 取可见子节点跨度中点（`(left + right + W) / 2 - W / 2`）；
-- **父子连线**：三次贝塞尔 `M x1 y1 C x1 y1+40 x2 y2-40 x2 y2`，控制点在两端点正上/正下方；
-- **依赖连线**：横向控制点的贝塞尔虚线 + `path` 三角箭头，`deps[i].label` 作为 `<title>` 说明；
-- **折叠**：点节点折叠其子树，节点右下角显示 `+N`（被折叠的子孙数），
-  子孙仍以 `hidden: true` 留在 `nodes` 里但不渲染；
-- **缩放**：`0.4 ~ 1.6`，只缩放 SVG 的 `width/height`，不改 `viewBox`；
+- **双侧辐射**：中心主题 `dsh-Agent-Butler` 居中；顶层分支按原顺序切成两段，
+  取叶子总高度最接近的切分。当前数据前 3 个模块在右翼、后 4 个在左翼，各 16 个功能项；
+  每翼自上而下保持原顺序；
+- **固定卡片**：中心 `232 × 66`，模块 `160 × 40`，功能项 `356 × 28`；
+  父模块居中于自己的首末子节点。默认画板 `1528 × 552`，100% 下整图可见；
+- **文字不截断**：每个节点完整显示原始 `title`、`file` 与状态文案；当前数据均单行，
+  更长文本只在卡片内换行并增高，不删字、不加省略号。字号：中心 16px、标题 14px、路径/状态 12px；
+- **父子连线**：三次贝塞尔分支曲线，末端用 `arrowHead()` 画 `path` 三角；
+  连线只在列间留白走，箭头落在子卡朝向父卡的一侧；
+- **跨层依赖**：不混入层级连线，完整保留在 `node.deps` 与节点的悬停 `<title>` 说明中；
+- **折叠**：点有子项的节点折叠其子树，`nodes` 里保留全部 40 项并用 `visible: false` 标出隐藏项；
+  顶部计数始终按源树统计，不随折叠减少；
+- **缩放**：`0.4 ~ 1.6`，只缩放 SVG 的 `width/height`，不改 `viewBox`；视口变窄时滚动，不自动缩字；
 - **禁止 SVG `<marker>` 与新增 DOM id**：侧栏与主面板可能同时挂载同一个 bundle，
-  `id` 一定会撞；箭头用 `arrowHead()` 生成 `path` 三角，不用 marker。
+  `id` 一定会撞；箭头全部用 path 绘制。
 
-渲染顺序固定：父子实线 → 依赖虚线 + 箭头 → 节点卡片。这样节点永远压在线上面。
+渲染顺序固定：父子分支 → 箭头 → 节点卡片。节点永远压在线上面。
 
 ---
 
@@ -113,12 +117,11 @@ Web 面板与独立看板各有一份等价实现：
 2. **挂端点**：宿主 HTTP 暴露 `GET /<plugin-id>/api/architecture`，返回
    `{ ok: true, schema, plugin, tree, stats }`；坏契约返回 `500 + ARCH_SPEC_INVALID`，
    不要把半截树发给渲染端；
-3. **加页签**：Web 面板与独立看板各加一个「架构」页签（`data-view="arch"`），
-   两者都用 `layoutTree()` 渲染，不复制布局逻辑；
+3. **加页签**：Web 面板使用 `layoutMindmap()` 渲染「架构」页签，不复制布局逻辑；
 4. **加漂移守护**：单测断言 `plugin.version === pkg.version`，CI 跑
    `node tools/arch-spec.mjs --check`；spec 与代码必须在同一个提交里。
 
-约定沿用：**以后新插件默认以树状架构图呈现**；图不是装饰，是契约的一部分。
+约定沿用：**架构默认以双侧思维脑图呈现**；图不是装饰，是契约的一部分。
 
 ---
 
@@ -155,7 +158,7 @@ dsh-Agent-Butler · plugin · ok · lib/index.js
 ├── HTTP 与看板 · module · ok · lib/routes.js
 │   └── GET /dsh-agent-butler/api/architecture · feature · ok
 ├── Web 面板 · module · ok · lib/client.js
-│   └── 架构页（layoutTree 渲染）· feature · ok
+│   └── 架构页（layoutMindmap 渲染）· feature · ok
 ├── 执行层 · module · ok · lib/executor.js
 ├── 需求摄取 · module · ok · lib/ingest.js
 └── 文档与测试 · module · ok · docs/ARCHITECTURE.md

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { BoardStore } from '../lib/store.js';
 import {
   DEDUPE_WINDOW_MS,
+  MAX_KEEP,
   MAX_TEXT,
   STATUSES,
   appendRequest,
@@ -19,6 +20,7 @@ import {
   readRequests,
   requestsFile,
   sha256,
+  statsFile,
   summary,
   updateRequest,
 } from '../lib/requests.js';
@@ -162,4 +164,46 @@ test('requests：shouldCapture 与捕获链路的自噬防护一致', () => {
   // 打回通知以 user 身份注入，必须被过滤，否则一条打回会被反复当成新需求摄取
   assert.equal(shouldCapture({ role: 'user', content: '【dsh-Agent-Butler 打回通知】任务 t-001 被前台驳回（第 1 次返工）。' }), false);
   assert.equal(shouldCapture({ role: 'user', content: '给落地页 hero 区加一个暗黑模式开关' }), true);
+});
+
+// r-201 撞号的回归：收件箱填满 MAX_KEEP 后文件长度恒为 200，
+// 用 rows.length + 1 会让每条新需求拿到同一个 id。
+test('requests：收件箱满了以后 id 仍然唯一', () => {
+  const { store } = makeStore();
+  const ids = [];
+  for (let index = 0; index < MAX_KEEP + 3; index += 1) {
+    ids.push(appendRequest(store, { text: `需求第 ${index} 条` }).entry.id);
+  }
+  assert.equal(new Set(ids).size, ids.length, '每条需求都要有自己的句柄');
+  assert.equal(readRequests(store).length, MAX_KEEP);
+});
+
+// 方案 5 第 3 点：计数走 requests-stats.json，但台账才是权威——
+// 计数文件过期、损坏或被外部删除时，summary() 必须自己重算。
+test('requests：计数文件过期时 summary 自愈', () => {
+  const { store } = makeStore();
+  appendRequest(store, { text: '收件箱计数：第一条' });
+  appendRequest(store, { text: '收件箱计数：第二条' });
+  updateRequest(store, readRequests(store)[0].id, { status: 'ignored' });
+  assert.ok(fs.existsSync(statsFile(store)), '写路径要落计数文件');
+  assert.equal(summary(store).total, 2);
+  assert.equal(summary(store).ignored, 1);
+
+  // 计数文件被写成过期内容：不可信，必须按台账重算
+  fs.writeFileSync(
+    statsFile(store),
+    JSON.stringify({ total: 999, open: 0, ingested: 0, ignored: 0, sourceSig: 'stale' }),
+    'utf8',
+  );
+  const healed = summary(store);
+  assert.equal(healed.total, 2, '计数文件不可信时按台账重算');
+  assert.equal(healed.ignored, 1);
+
+  // 台账被外部追加后，计数文件跟着失效并重算
+  fs.appendFileSync(
+    requestsFile(store),
+    `${JSON.stringify({ id: 'r-900', at: new Date().toISOString(), status: 'open', text: '外部追加', chars: 4 })}\n`,
+    'utf8',
+  );
+  assert.equal(summary(store).total, 3);
 });

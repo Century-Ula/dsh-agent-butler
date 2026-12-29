@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { apply, inject, name, VERSION, createButler } from '../lib/index.js';
+import { apply, inject, name, VERSION, createButler, INSTANCE_KEY } from '../lib/index.js';
 import { tmpDir } from './_tmp.mjs';
 
 /**
@@ -159,10 +159,10 @@ test('apply()：导出面符合宿主预期（name / VERSION / inject）', () =>
   assert.deepEqual(inject, ['tools', 'agents']);
 });
 
-test('apply()：注册 26 个工具，每个都是完整定义', () => {
+  test('apply()：注册 30 个工具，每个都是完整定义', () => {
   const { registered } = base();
-  assert.equal(registered.length, 26);
-  assert.equal(new Set(registered.map((tool) => tool.name)).size, 26);
+    assert.equal(registered.length, 30);
+    assert.equal(new Set(registered.map((tool) => tool.name)).size, 30);
   for (const tool of registered) {
     assert.ok(tool.name.startsWith('butler_'), tool.name);
     assert.ok(tool.description.length > 40, `${tool.name} 描述太短`);
@@ -263,5 +263,73 @@ test('apply()：清理函数全部可执行（热重载不残留）', () => {
   for (const { dispose } of disposers) {
     assert.equal(typeof dispose, 'function');
     assert.doesNotThrow(() => dispose());
+  }
+});
+
+/**
+ * v2.3.2（C1）回归：同一进程里第二次 apply = 宿主把插件装了第二遍。
+ *
+ * 旧实例的路由不清掉时，新实例 26 条全部 `duplicate exact route` 失败，
+ * `/api/*` 继续由旧实例应答。这里用 Map + 重复抛错的假 webServer 还原宿主语义，
+ * 断言第二次 apply 之前旧实例已被 supersede（路由表被真正交还、journal 留痕）。
+ */
+test('apply()：同进程二次装载会先 supersede 旧实例，路由不再 duplicate', () => {
+  const makeHost = () => {
+    const table = new Map();
+    let duplicates = 0;
+    const ctx = {
+      workingDirectory: { defaultDirectory: tmpDir('butler-supersede-') },
+      get: () => undefined,
+      inject(deps, callback) {
+        // cordis 语义：依赖齐全才回调。这里 webServer 就挂在 ctx 上，所以直接给 scope。
+        const scope = { ...ctx };
+        callback(scope);
+        return () => {};
+      },
+      effect(fn) {
+        const dispose = fn();
+        return () => {
+          if (typeof dispose === 'function') dispose();
+        };
+      },
+      on: () => () => {},
+      tools: { register: () => () => {} },
+      webServer: {
+        register(route) {
+          if (table.has(route.path)) {
+            duplicates += 1;
+            throw new Error(`webserver: duplicate exact route ${route.path}`);
+          }
+          table.set(route.path, route.handler);
+          return () => table.delete(route.path);
+        },
+      },
+    };
+    return { ctx, table, duplicates: () => duplicates };
+  };
+
+  const first = makeHost();
+  apply(first.ctx, { rootDir: first.ctx.workingDirectory.defaultDirectory, defaultProject: 'main' });
+  const routeCount = first.table.size;
+  assert.ok(routeCount > 0, '第一个实例应注册路由');
+  assert.equal(globalThis[INSTANCE_KEY]?.pid, process.pid, '实例槽应指向当前进程的实例');
+
+  const second = makeHost();
+  apply(second.ctx, { rootDir: second.ctx.workingDirectory.defaultDirectory, defaultProject: 'main' });
+
+  assert.equal(first.duplicates(), 0, '第二个实例不应撞上第一个实例遗留的路由');
+  assert.equal(second.table.size, routeCount, '第二个实例应拿回同样多的端点');
+  assert.equal(first.table.size, 0, '旧实例的路由必须被交还宿主');
+
+  const logs = pluginLogs(second.ctx.workingDirectory.defaultDirectory);
+  assert.ok(
+    logs.some((entry) => entry.type === 'instance_superseded'),
+    'journal 里必须留下 instance_superseded 记录',
+  );
+
+  try {
+    delete globalThis[INSTANCE_KEY];
+  } catch {
+    /* 隔离失败不影响断言 */
   }
 });

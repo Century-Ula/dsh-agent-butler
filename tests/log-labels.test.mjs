@@ -19,11 +19,23 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, '..');
 const libDir = path.join(packageRoot, 'lib');
 
-test('log-labels：37 类事件都有中文标签与严重级别', () => {
+test('log-labels：全部事件都有中文标签与严重级别', () => {
   const types = logTypes();
   // v2.2.0 新增 5 类：worker_disposed / worker_dispose_failed / worker_dispose_skipped /
-  // task_spawn_blocked / board_archived（32 → 37）
-  assert.equal(types.length, 37);
+  // task_spawn_blocked / board_archived（32 → 37）；v2.3.2 追加
+  // board_archive_auto（自动归档）与 instance_superseded（同进程实例接管）→ 39
+  // scan_worker_fallback（挖掘 worker 起不来退回同步）→ 40
+  // v2.3.3 积压巡查：request_reconciled / backlog_scan_completed /
+  // request_cleanup_completed / backlog_scan_failed → 44；自动清理验收追加
+  // request_cleanup_record（每条需求的命中/未命中/失败/顺延记录）→ 45
+  // 任务板失败队列自动清理：queue_cleanup_round_completed / queue_cleanup_record /
+  // queue_cleanup_round_failed → 48
+  // v2.4.0 权力上移：移除 watchdog_finding，新增 10 类监督单/巡查/组织模板事件 → 57
+  // 组织页部门维护新增 department_created / department_renamed / department_deleted → 61
+  // 补收实际已在代码中写出但漏登记的 3 类：oversight_member_assigned / subagent_hard_failure / request_coalesced → 64
+  // v2.8.0 新增 3 类：stranded_requeued / stranded_sweep / oversight_pruned → 67
+  // v2.8.1 新增 2 类：orphan_requeued / orphan_sweep（宿主重启后的失联执行体对账）→ 69`n  // v2.9.0 新增 2 类：host_capacity_learned / capacity_wait（宿主名额上限学习与名额满回队列）→ 71
+  assert.equal(types.length, 71);
   for (const type of types) {
     assert.match(labelOf(type), /[\u4e00-\u9fa5]/, `${type} 缺少中文标签`);
     assert.ok(['ok', 'info', 'warn', 'error'].includes(severityOf(type)), `${type} 级别非法`);
@@ -37,6 +49,39 @@ test('log-labels：未知类型原样透出，绝不吞信息', () => {
   const described = describeEntry({ type: 'who_knows', taskId: 't-001' });
   assert.equal(described.label, 'who_knows');
   assert.equal(described.detail, '');
+});
+
+test('log-labels：积压巡查与清理日志给出可核对的数量、时间与编号', () => {
+  const cleaned = describeEntry({
+    type: 'request_cleanup_completed',
+    cleanedAt: '2026-12-18T12:05:00.000Z',
+    count: 2,
+    requestIds: ['r-001', 'r-002'],
+  });
+  assert.equal(cleaned.label, '清理无工作需求');
+  assert.match(cleaned.detail, /2026-12-18T12:05:00\.000Z/);
+  assert.match(cleaned.detail, /清理 2 条/);
+  assert.match(cleaned.detail, /r-001、r-002/);
+  const scan = describeEntry({
+    type: 'backlog_scan_completed',
+    scanned: 8,
+    withWork: 3,
+    dispatched: 3,
+    pendingMarked: 5,
+    waiting: 2,
+    cleaned: 3,
+    failed: 1,
+  });
+  assert.equal(scan.label, '积压巡查');
+  assert.match(scan.detail, /扫描 8 条/);
+  assert.match(scan.detail, /派发 3/);
+  assert.match(scan.detail, /清理 3/);
+  assert.match(scan.detail, /失败 1/);
+  const failed = describeEntry({ type: 'backlog_scan_failed', at: '12:00:00Z', code: 'EBOARD', reason: '写盘失败' });
+  assert.equal(failed.severity, 'error');
+  assert.match(failed.detail, /EBOARD/);
+  assert.match(failed.detail, /写盘失败/);
+  assert.equal(describeEntry({ type: 'request_reconciled', taskIds: ['t-001'] }).severity, 'warn');
 });
 
 test('log-labels：describeEntry 把字段翻成人话', () => {

@@ -1,0 +1,683 @@
+{
+  "schema": 2,
+  "name": "dsh-agent-butler",
+  "version": "2.9.4",
+  "archive": "dsh-agent-butler-2.9.4.zip",
+  "archiveBytes": 1090508,
+  "archiveSha256": "f3ac263001aaf3d293dfdffcc5cd182b876423d0a04bf619ed290f636237a37e",
+  "archiveSha256File": "dsh-agent-butler-2.9.4.zip.sha256",
+  "builtAtUtc": "2026-12-29T21:48:29.205Z",
+  "sourceRoot": "dsh-agent-butler",
+  "tool": "packaging/release-tools.mjs",
+  "archiveRoot": "plugin directory root (no extra wrapper directory)",
+  "sourceFileCount": 111,
+  "entryCount": 111,
+  "entries": [
+    {
+      "path": ".gitattributes",
+      "bytes": 45,
+      "sha256": "67c8553872a8e7d08366c8ec66767ef13938ea04f749c3bcdbe050c664d340af",
+      "method": 8
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 71,
+      "sha256": "d320cf97d684a9518f096d4586c0ba62535870633d7c2ee0ff14c16b21feae12",
+      "method": 8
+    },
+    {
+      "path": ".keep",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "method": 8
+    },
+    {
+      "path": "BUILD_INFO.json",
+      "bytes": 17943,
+      "sha256": "52daf52ba930d6feac4e12afdd3595ecbc549a4aee53e2fdf80c733ba683033f",
+      "method": 8
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 83630,
+      "sha256": "ed5f14a8b7cb08c7fe41ed81c9d7dda169ab7e6eba419133dd67a4fab314c3b3",
+      "method": 8
+    },
+    {
+      "path": "cordis.patch.yml",
+      "bytes": 75,
+      "sha256": "0ead3eda72ef7bc2f82d1a6a6985c0b24ca6c9954bf80b98769abc8695b5e8fa",
+      "method": 8
+    },
+    {
+      "path": "DEPENDENCIES.md",
+      "bytes": 723,
+      "sha256": "24733d29e643c68469abd43467df616160e547dd7219966ece2345d47dfc5ba6",
+      "method": 8
+    },
+    {
+      "path": "docs/修复与优化报告.md",
+      "bytes": 14436,
+      "sha256": "ca834153cc6540f2291f80acc8ce0b22346dacb74f8b43dff176d730874aa18b",
+      "method": 8
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "bytes": 49095,
+      "sha256": "f04248fc88afa00379408b8c5185a8a3b46351c76792b05232adba3a0b4ff5ea",
+      "method": 8
+    },
+    {
+      "path": "docs/DETAIL.md",
+      "bytes": 18221,
+      "sha256": "85e553c420c643ed9114b40173c32882fd7c97c32bdd4c8f9ae790900b7ca2d2",
+      "method": 8
+    },
+    {
+      "path": "docs/README.full.md",
+      "bytes": 35549,
+      "sha256": "2f0d8c00de3112277319aebe7562ca30022955fc3de9f5255fc26f149eb6a899",
+      "method": 8
+    },
+    {
+      "path": "docs/ROUTER_SYSTEM_PROMPT.md",
+      "bytes": 13939,
+      "sha256": "53b97b63403d117c67e49d57779195fbce68512c35947eca869ae7abea75803b",
+      "method": 8
+    },
+    {
+      "path": "docs/sponsor/alipay-button.png",
+      "bytes": 102612,
+      "sha256": "1187807e6d33eb86f7dbbe914ba0b2a893e2cd39ae0c683b493bd302dc87b546",
+      "method": 8
+    },
+    {
+      "path": "docs/sponsor/alipay.jpg",
+      "bytes": 148777,
+      "sha256": "921c1ba79710a763dece045db0256eb88d59806b8c74ba15b10e6071a22071bf",
+      "method": 8
+    },
+    {
+      "path": "docs/sponsor/wechat-pay-button.png",
+      "bytes": 110954,
+      "sha256": "6c6bec7390127f30cd76ccbf813032ccd64a2c4839854371930e636bf59a98f3",
+      "method": 8
+    },
+    {
+      "path": "docs/sponsor/wechat-pay.jpg",
+      "bytes": 154209,
+      "sha256": "8ae67be6b35fe55f993a1e8b8b48c96410e632a6c08f27bd83cd9a8882306698",
+      "method": 8
+    },
+    {
+      "path": "docs/TREE_VIEW.md",
+      "bytes": 8517,
+      "sha256": "f12a62ac59e6d46dbc2a23e5f643adb8984457d44456c02a6f564fcb838c839a",
+      "method": 8
+    },
+    {
+      "path": "icon.svg",
+      "bytes": 835,
+      "sha256": "5aecf7f222fb78aa59eeee4bb0de053bcaec68a1376f7a806475a94e564bc55e",
+      "method": 8
+    },
+    {
+      "path": "INTRODUCTION.en.md",
+      "bytes": 1988,
+      "sha256": "fe2d403a535d700de67278c5843f185ce348775b738ca0eaa33cef14ded41077",
+      "method": 8
+    },
+    {
+      "path": "INTRODUCTION.zh.md",
+      "bytes": 1773,
+      "sha256": "7ae07faeba5849c5510e15b47cb67ae2afefda63ce2adee01c27190c2183db83",
+      "method": 8
+    },
+    {
+      "path": "lib/architecture.js",
+      "bytes": 25766,
+      "sha256": "991f82abd0a9dfb007ef6a4c55fb3f51c4d22d514675aeed5b32a28ffabe5a62",
+      "method": 8
+    },
+    {
+      "path": "lib/backlog.js",
+      "bytes": 15563,
+      "sha256": "a9f6beeba64ec35c67f70aa3fa6f799c63875fb89b88664c44ca8bdf567c9319",
+      "method": 8
+    },
+    {
+      "path": "lib/call-policy.js",
+      "bytes": 11754,
+      "sha256": "4ffb9b05f64ec721b48a1f22cd3736b21999b1753f726a267b7aac8b8da661b4",
+      "method": 8
+    },
+    {
+      "path": "lib/client.js",
+      "bytes": 151089,
+      "sha256": "a422a12ac959b8b5b043a92571a172fc5260b52bbbb7965297d7afe6071bd40c",
+      "method": 8
+    },
+    {
+      "path": "lib/config.js",
+      "bytes": 9768,
+      "sha256": "6df89e6ee1bf96c13d49653e21510ac2bb8de05f935b77dae36fc7e81034463f",
+      "method": 8
+    },
+    {
+      "path": "lib/core.js",
+      "bytes": 187362,
+      "sha256": "3622cdb1a147084d42dffc733c5c9067cc27ed40f5882d34d8ddb6008b9c0b2c",
+      "method": 8
+    },
+    {
+      "path": "lib/executor.js",
+      "bytes": 16800,
+      "sha256": "45f068f963b8e3305ad352b4eb13b3b3edaf476fc3575cf3eba89664688afb04",
+      "method": 8
+    },
+    {
+      "path": "lib/gates.js",
+      "bytes": 5733,
+      "sha256": "5ed51bdba2e15e737937f76da37a24bdd7cc075c73bf06db7b4769f10452edd9",
+      "method": 8
+    },
+    {
+      "path": "lib/inbox.js",
+      "bytes": 3158,
+      "sha256": "60c72296cc8e7e6b0f48f2b9f8e0335d6a939a9e9038fcabaa70f905c0beafed",
+      "method": 8
+    },
+    {
+      "path": "lib/index.js",
+      "bytes": 30417,
+      "sha256": "ed9b1ce47befe19177ed1f003b86fd49f5c9c84fa2f66539e7def76c00506cbe",
+      "method": 8
+    },
+    {
+      "path": "lib/ingest.js",
+      "bytes": 23610,
+      "sha256": "590626c400b7952563565893f106c741a07f5c00452590891e0aeb3f52888afc",
+      "method": 8
+    },
+    {
+      "path": "lib/lease.js",
+      "bytes": 2598,
+      "sha256": "e60b82821d7836ba3c08c2f8238c276532b9ac1e414af2bbd278e13f6e65cdcb",
+      "method": 8
+    },
+    {
+      "path": "lib/locks.js",
+      "bytes": 7165,
+      "sha256": "570f7a300d70215f5c7603316fa25b0b1806a26553b0973e1654d3b384b727e2",
+      "method": 8
+    },
+    {
+      "path": "lib/log-labels.js",
+      "bytes": 18553,
+      "sha256": "34d3c6f4ae3a4f50238927b442251d8c6195554d5d8efd98865f8c3ca605c392",
+      "method": 8
+    },
+    {
+      "path": "lib/mandate.js",
+      "bytes": 3407,
+      "sha256": "a2491fddaae5900e9c09d86aea94abc9f095ee6bece82a5f733d20eb2521a551",
+      "method": 8
+    },
+    {
+      "path": "lib/org-templates.js",
+      "bytes": 9291,
+      "sha256": "5f4f996c599ca58d4f376580402fcf661f83555adffd71f10a448242335e50e6",
+      "method": 8
+    },
+    {
+      "path": "lib/oversight.js",
+      "bytes": 9698,
+      "sha256": "e2a3f7db96347b5fc6ce46dee001f9046881b6f252261d5ba49bfb5e0297f518",
+      "method": 8
+    },
+    {
+      "path": "lib/ownership-backfill.js",
+      "bytes": 11863,
+      "sha256": "6cf20b8b3ba36d283cda36fa63cc2edac9194b4077f7b39b06854b859dd385d4",
+      "method": 8
+    },
+    {
+      "path": "lib/queue-cleanup.js",
+      "bytes": 11120,
+      "sha256": "08aaff6812b2656aa5f48587537dcad524ea2804ab12d283bf992231f310419b",
+      "method": 8
+    },
+    {
+      "path": "lib/requests.js",
+      "bytes": 23168,
+      "sha256": "3ed2d72e7f77f1eae95a8d42999c8503d9e228a35accb130e31bd01fe50bacb5",
+      "method": 8
+    },
+    {
+      "path": "lib/roster.js",
+      "bytes": 28938,
+      "sha256": "fbd7fada8066850e6d6faa06fd2e3438480372ae82dab79f9e42ea5f8f059977",
+      "method": 8
+    },
+    {
+      "path": "lib/routes.js",
+      "bytes": 40617,
+      "sha256": "ff2c596433fb3796e798d67c9b93c30651b37d7f162e4713ce1f91a0d8090053",
+      "method": 8
+    },
+    {
+      "path": "lib/scan-worker.js",
+      "bytes": 912,
+      "sha256": "b84cb951f621edb35e6b6cbf6d4785723d9ee08a620a66e8eee62a50f2480b3f",
+      "method": 8
+    },
+    {
+      "path": "lib/sessions.js",
+      "bytes": 18213,
+      "sha256": "2de19efe6924fc9a19024dfb0201998b48c9132519a616d81a801cf8db7c4aef",
+      "method": 8
+    },
+    {
+      "path": "lib/settings.js",
+      "bytes": 11034,
+      "sha256": "99a06146814275e1176c0a728f6331e7697ada59694c542173635f7741bfb064",
+      "method": 8
+    },
+    {
+      "path": "lib/sidechannel.js",
+      "bytes": 5631,
+      "sha256": "03e4e6b79d97216e228aec860f3445daa391e824b85e1127a4512e8c74942832",
+      "method": 8
+    },
+    {
+      "path": "lib/state-machine.js",
+      "bytes": 3032,
+      "sha256": "5e6b8a946b83d6711c811300d6e116ab7d8408253aa1de853b47b52583efc003",
+      "method": 8
+    },
+    {
+      "path": "lib/store.js",
+      "bytes": 18094,
+      "sha256": "0b6e358946bbb139c0e5a610479b1def6ad2a367cfc9cb751fccea671a986bb5",
+      "method": 8
+    },
+    {
+      "path": "lib/tools.js",
+      "bytes": 65309,
+      "sha256": "c5294a30d97f5c700580031f1c88a02c4d83a9e0bcea269f6fb778627d5f0797",
+      "method": 8
+    },
+    {
+      "path": "lib/wake.js",
+      "bytes": 3653,
+      "sha256": "fd876c26d8246132bca5a4c1067d836ea13eb1282e0e125bf45f958af6c7f5cd",
+      "method": 8
+    },
+    {
+      "path": "lib/watchdog.js",
+      "bytes": 12342,
+      "sha256": "46170b008a8e41af1ebed094dad1ee61dcff9e135b00b694dd917bab336da69a",
+      "method": 8
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1086,
+      "sha256": "85aea37127b51b085b40000a291a75a46c8a098d2306321e13056c816cef6b7c",
+      "method": 8
+    },
+    {
+      "path": "locale/en.json",
+      "bytes": 632,
+      "sha256": "bd8431586c778033377bd43b6d69fa6debdd1cbda9dc048aeb5ecedfb4ca8d8d",
+      "method": 8
+    },
+    {
+      "path": "locale/zh.json",
+      "bytes": 471,
+      "sha256": "0e6a1ba978875cb71f746fb36e443c457762bf36b4c0068600a17f919bdfb648",
+      "method": 8
+    },
+    {
+      "path": "package.json",
+      "bytes": 1138,
+      "sha256": "25f3b6b91c1c15222cdd813c81a47bf34c9f7057e340c8eab38fac8f6e106bb9",
+      "method": 8
+    },
+    {
+      "path": "README.md",
+      "bytes": 17219,
+      "sha256": "edbac420bc73a73d09d549d91128f26a2d048d5ae39aaac187801b686c8918e9",
+      "method": 8
+    },
+    {
+      "path": "server/kanban-standalone.html",
+      "bytes": 65609,
+      "sha256": "f6a3eddb9a50e3611b19fda4726b51fad3ce69ccd8b233b35816af8f986d4326",
+      "method": 8
+    },
+    {
+      "path": "server/mcp-server.mjs",
+      "bytes": 9583,
+      "sha256": "20135558c2bd06ecda2988623cbe28060cf82400e5cf3588fac414864198ca28",
+      "method": 8
+    },
+    {
+      "path": "tests/_tmp.mjs",
+      "bytes": 786,
+      "sha256": "64f8d151ca469dd6a765edf5a6e632269dddaa3e2863d5e0e66a0cb8822aa338",
+      "method": 8
+    },
+    {
+      "path": "tests/architecture.test.mjs",
+      "bytes": 6770,
+      "sha256": "53ec774eee40ea78757f05c68d0e7518526800822363fdc680c11b5937442235",
+      "method": 8
+    },
+    {
+      "path": "tests/archive-toggle.test.mjs",
+      "bytes": 13392,
+      "sha256": "cb24d2de49e29fa56f622301c7e6df8194231f608e323d81d5d643fa9e3bb9f4",
+      "method": 8
+    },
+    {
+      "path": "tests/backlog.test.mjs",
+      "bytes": 13423,
+      "sha256": "f4c4cec639df550aaa70545b6d8443e7f98fddef81eb96e2c299c22b6f5ff7ad",
+      "method": 8
+    },
+    {
+      "path": "tests/client.test.mjs",
+      "bytes": 51668,
+      "sha256": "aee029b0c92af6092601215fdb3a008fe7879f0d309df0328b78cb384467fc04",
+      "method": 8
+    },
+    {
+      "path": "tests/core.test.mjs",
+      "bytes": 38130,
+      "sha256": "f6e59d53ee0fcab829df53d050a12ded84f31c49c5f3425f01f7bf71730696ad",
+      "method": 8
+    },
+    {
+      "path": "tests/done-collapse.test.mjs",
+      "bytes": 14856,
+      "sha256": "b565d789e070f7aaabfe512b9f67c638f7b708f482d659026fa6b0a1f08eec84",
+      "method": 8
+    },
+    {
+      "path": "tests/execution.test.mjs",
+      "bytes": 13057,
+      "sha256": "5c35bc21a031895c7cf9d6555cbdadaa840a76810d46fedf610efe54e81c4fe1",
+      "method": 8
+    },
+    {
+      "path": "tests/gates.test.mjs",
+      "bytes": 6026,
+      "sha256": "329debdb162aac67985f05d5a61dc02e1405791803bc581a3b25131cbaaac127",
+      "method": 8
+    },
+    {
+      "path": "tests/hardening.test.mjs",
+      "bytes": 23061,
+      "sha256": "4cc8fe3d349ac849eb5912e707a939592223d14fdb944f30efcac690e927165a",
+      "method": 8
+    },
+    {
+      "path": "tests/index.test.mjs",
+      "bytes": 13838,
+      "sha256": "f89aee792e75edf5c06b808bc6a6782a1352ae1eaaad4c6a1b86c346ec2e81f5",
+      "method": 8
+    },
+    {
+      "path": "tests/ingest.test.mjs",
+      "bytes": 15938,
+      "sha256": "33393fb19ef01e1e738ba81387515a481892885bd82d0240e8dae3a8f8df6da3",
+      "method": 8
+    },
+    {
+      "path": "tests/journal-read-order.test.mjs",
+      "bytes": 3878,
+      "sha256": "485ff75b97f29278351599a68419f1783df1b996aa105db8ff97486be378a80a",
+      "method": 8
+    },
+    {
+      "path": "tests/legacy-migration.test.mjs",
+      "bytes": 8247,
+      "sha256": "e0dd03d96f48399cee49f4d85f0a83219de2c47d908f546d2958975cc3df2668",
+      "method": 8
+    },
+    {
+      "path": "tests/locks.test.mjs",
+      "bytes": 6499,
+      "sha256": "20543baf88731e0db5b594cc32d65baa727ac59967a082d1a567a5b8f315ee31",
+      "method": 8
+    },
+    {
+      "path": "tests/log-labels.test.mjs",
+      "bytes": 9994,
+      "sha256": "b4573c3c801ee6f5cdc89fc36c043e75c18772a26185c25dd2fb66ab898a95f7",
+      "method": 8
+    },
+    {
+      "path": "tests/measure-subagent-chain.test.mjs",
+      "bytes": 6804,
+      "sha256": "b51934ac1c62efeb456ccab67a18701f93511cc5e406bcaa1886d893a0a93425",
+      "method": 8
+    },
+    {
+      "path": "tests/mindmap.test.mjs",
+      "bytes": 11208,
+      "sha256": "ee1a52af59507713c38ccbd3844885374e92e08f3caee3fa199a676d6968dd11",
+      "method": 8
+    },
+    {
+      "path": "tests/organization-ownership.test.mjs",
+      "bytes": 9135,
+      "sha256": "45623bed7ffa6bb2029a15b2cab6d3a6365437be0ebf8297eeef1bfcf83a2157",
+      "method": 8
+    },
+    {
+      "path": "tests/oversight.test.mjs",
+      "bytes": 12993,
+      "sha256": "423d02d446a0465dd877ad6e1081a2bb10cb54f47ade4181c9b283838e79e24e",
+      "method": 8
+    },
+    {
+      "path": "tests/ownership-backfill.test.mjs",
+      "bytes": 16478,
+      "sha256": "b30695e6bfc41ff5921938c5505723eef38268b26eb16745399046f291f08466",
+      "method": 8
+    },
+    {
+      "path": "tests/queue-cleanup.test.mjs",
+      "bytes": 18492,
+      "sha256": "62efc93c4822d8295d741d2472eff798cd5e68fb69ef48810eeed2df22eee553",
+      "method": 8
+    },
+    {
+      "path": "tests/rebrand.test.mjs",
+      "bytes": 6920,
+      "sha256": "19c4c5ae0a97c881284bbf87ce6020472fc9342214253b99315b3ccff557ffff",
+      "method": 8
+    },
+    {
+      "path": "tests/request-cleanup.test.mjs",
+      "bytes": 20233,
+      "sha256": "8f45e33367e3f7e965b370ebefb5d2af78a5024020c60a6e8062034d59a03299",
+      "method": 8
+    },
+    {
+      "path": "tests/requests.test.mjs",
+      "bytes": 8780,
+      "sha256": "278475f7482014430085b2b1010767778b60088f9f1e2c8ccf1e3c7028430759",
+      "method": 8
+    },
+    {
+      "path": "tests/roster-migration.test.mjs",
+      "bytes": 5078,
+      "sha256": "ca22a5b03b233976884088a63fa87512c85783d16235bccc9617d7a98c27db5d",
+      "method": 8
+    },
+    {
+      "path": "tests/roster.test.mjs",
+      "bytes": 13609,
+      "sha256": "ad049bf58b7b96161623bb94fb62e6207336997ccb026fc3cf7be579bed90906",
+      "method": 8
+    },
+    {
+      "path": "tests/routes.test.mjs",
+      "bytes": 25846,
+      "sha256": "a6a0e6823660b24587cf0df7723effaf0d3553c8577299f5d0bac21446c02c69",
+      "method": 8
+    },
+    {
+      "path": "tests/sessions.test.mjs",
+      "bytes": 17752,
+      "sha256": "6ef4ff4ee01e280b6da9463141b792fa3d7d596dc710c0a5bb2d2a38f30f65fe",
+      "method": 8
+    },
+    {
+      "path": "tests/settings.test.mjs",
+      "bytes": 6194,
+      "sha256": "53fed057d3deb3d93ec6232c11f5f4b4b4a9a0121f90a7df1433fdee39ada9ed",
+      "method": 8
+    },
+    {
+      "path": "tests/state-machine.test.mjs",
+      "bytes": 3594,
+      "sha256": "1ab456a9a4e3b3ccf7e6f5ac319f8d32f4c39d2c357ea26e88696504e9b0f92b",
+      "method": 8
+    },
+    {
+      "path": "tests/store.test.mjs",
+      "bytes": 6556,
+      "sha256": "ccf965a53aa9e6812047d1dea72c1d9f00b400ef84aed839425b4e2f0b80e2c2",
+      "method": 8
+    },
+    {
+      "path": "tests/subagent-policy.test.mjs",
+      "bytes": 33380,
+      "sha256": "c06bb8b058bb567721e6dab716939ce57400f38c71a77018abaf1c0ab8ee208c",
+      "method": 8
+    },
+    {
+      "path": "tests/timeline.test.mjs",
+      "bytes": 10324,
+      "sha256": "aeee5371513b6959b51e80715997d23be732a293b72318286eca277be9d86f8e",
+      "method": 8
+    },
+    {
+      "path": "tests/tools.test.mjs",
+      "bytes": 25617,
+      "sha256": "bd495b8880a1afb4ead22790826ff59a3ecc56483395cc85f0016d6ffb9dfa4b",
+      "method": 8
+    },
+    {
+      "path": "tests/v280-upgrade.test.mjs",
+      "bytes": 12767,
+      "sha256": "cbaf23706834d15b397640dd4f23480c696277d4f9bc12b213e198c56be330b1",
+      "method": 8
+    },
+    {
+      "path": "tests/v281-orphan.test.mjs",
+      "bytes": 4730,
+      "sha256": "36c0b95ab51de457ee0ae78e042e58cf2b40a2413df0ab2946d0d9f6563b7348",
+      "method": 8
+    },
+    {
+      "path": "tests/v290-upgrade.test.mjs",
+      "bytes": 8031,
+      "sha256": "69c0b3584d2150da655d285e8f9e7d238b08a869b97444811ff375d4c07a89a0",
+      "method": 8
+    },
+    {
+      "path": "tests/v291-upgrade.test.mjs",
+      "bytes": 9643,
+      "sha256": "261a00e3bbd0484255825bdea24afa68f90c01e8f2cbd4b8dd0759ef3bb6cf72",
+      "method": 8
+    },
+    {
+      "path": "tests/v292-token.test.mjs",
+      "bytes": 4613,
+      "sha256": "0b24a36b7921ce710d55f9da095c3e0697dd1bde51a34c0f7bfe4e3df3f2973c",
+      "method": 8
+    },
+    {
+      "path": "tests/v293-arch-panel.test.mjs",
+      "bytes": 6433,
+      "sha256": "62d3dae9fe72a7e6abd25ac1ac73159e6fd9bc6d81cd37adf1b1c175dc3801c7",
+      "method": 8
+    },
+    {
+      "path": "tests/v294-oversight.test.mjs",
+      "bytes": 7781,
+      "sha256": "4242f3ae437caafaa313f35919ddd5254286ea486ee0e68bdfa3cfad5d18b19e",
+      "method": 8
+    },
+    {
+      "path": "tests/watchdog.test.mjs",
+      "bytes": 11294,
+      "sha256": "5a951cbd95dd5c814774df1267d042a6f359f01921bea4d9d44caf1ca50e7d1d",
+      "method": 8
+    },
+    {
+      "path": "tools/arch-spec.mjs",
+      "bytes": 9504,
+      "sha256": "859c2fb03f15a1550427d3728223a6841cb400da363505ff03bec36eaf5bc705",
+      "method": 8
+    },
+    {
+      "path": "tools/backfill-ownership.mjs",
+      "bytes": 5171,
+      "sha256": "d423345452db1830d1fb6850b2b29291c4f177ec89ceb9b3e6e38d79ed97b672",
+      "method": 8
+    },
+    {
+      "path": "tools/bench.mjs",
+      "bytes": 5580,
+      "sha256": "2f6fa70713bc2910f10cae27e48257143d960860e07a684dcdd57a34a1ec0231",
+      "method": 8
+    },
+    {
+      "path": "tools/export-mindmap.mjs",
+      "bytes": 11176,
+      "sha256": "d131bafc24a06cc4b77afd021248697d7a043b28f59068eb533c4abd1b6324e1",
+      "method": 8
+    },
+    {
+      "path": "tools/measure-subagent-chain.mjs",
+      "bytes": 16262,
+      "sha256": "721064940e9bfe52764bf532513790137c33989c165e5a6169ee55be3f43aaee",
+      "method": 8
+    },
+    {
+      "path": "tools/repair-request-ids.mjs",
+      "bytes": 5316,
+      "sha256": "79717fa8b43d5282c1a7dc2276e40d703d9ddf1c0b4b120c2322d1928a130d05",
+      "method": 8
+    },
+    {
+      "path": "tools/smoke.mjs",
+      "bytes": 53339,
+      "sha256": "8ce5b997303b726f4ddb582286e5f99c85f74732331cbc8aa4df7934d346de4a",
+      "method": 8
+    },
+    {
+      "path": "tools/verify-live-snapshot.mjs",
+      "bytes": 4679,
+      "sha256": "e82157da49b5bad4019b176ed564c0de69bffb6c38f130a86f8e73822539d296",
+      "method": 8
+    },
+    {
+      "path": "tools/verify-mindmap.mjs",
+      "bytes": 6112,
+      "sha256": "175443c8f1702232ee215a9e8f65a782f553b0ffb4bb6ab58010130c64efef8f",
+      "method": 8
+    },
+    {
+      "path": "tools/verify-request-cleanup.mjs",
+      "bytes": 12841,
+      "sha256": "2660ff35fc1f57963a1231077a54a1c41b9c5df85383d08546fc11e592a70087",
+      "method": 8
+    }
+  ]
+}

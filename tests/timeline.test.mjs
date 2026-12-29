@@ -101,7 +101,7 @@ test('拆解：卡片记住来源会话，但 autoDispatch 派给角色而不是
   assert.equal(task.sessionId, 'session-A');
   assert.equal(task.sessionTitle, '官网');
   assert.equal(task.status, 'work');
-  assert.equal(task.workerId, 'frontend');
+  assert.equal(task.workerId, 'tech-engineer');
   assert.equal(result.dispatched[0].target, 'role');
 });
 
@@ -129,7 +129,7 @@ test('自查：队列里的卡会提示缺文件/未派发，但不阻塞', () =
 test('自查：review 阶段的卡必须真有工件与闸门结果', () => {
   const { core, root } = makeCore();
   const task = core.addTask({ title: '写接入文档', acceptanceCriteria: 'require: 接入\nmin_bytes: 50' });
-  core.dispatchTask({ taskId: task.id, workerId: 'docs', targetFiles: ['docs/onboarding.md'] });
+  core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: ['docs/onboarding.md'] });
   // 还没提交：review 相关的两项是阻塞项
   const before = core.selfCheck({ taskId: task.id });
   assert.equal(before.passed, true, 'work 阶段 artifact/gate 不是必需项');

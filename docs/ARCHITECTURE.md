@@ -11,9 +11,9 @@
 | 是 | 落点 | 不是什么 |
 | --- | --- | --- |
 | 记账与状态机 | `board.json` + `state-machine.js`（`queue → work → review → done/cancelled`） | 不是又一套 Agent 编排框架；它不开模型、不管重试策略，执行体由宿主提供 |
-| 确定性验收 | `gates.js` 规则引擎（`require:` / `forbid:` / `regex:` / `json:` / `min_bytes:` / `file:`） | 不是代码评审员；语义判断明确留给人或最后一次 review |
+| 确定性验收 | `gates.js` 规则引擎（`require:` / `forbid:` / `regex:` / `json:` / `min_bytes:` / `file:`） | 不是代码评审员；语义判断留给绑定的直接上游管理者或人工 |
 | 隔离执行体 | `executor.js`：`agents.create` 起 `worker-<taskId>`，第一条消息只装任务本身 | 不是上下文压缩器；它**拒绝接收历史**，而不是要求 Worker「忘掉」 |
-| 有期限的占用 | `lease.js` + `butler_heartbeat` + `butler_reclaim_stale` | 不是调度器；没有优先级队列、没有依赖图，超上限就老实等着 |
+| 有期限的占用 | `lease.js` + `butler_heartbeat` + 巡查处置单（管理者 `reclaim`） | 不是调度器；没有优先级队列、没有依赖图，超上限就老实等着 |
 | 授权边界 | `mandate.js` + `target_files` 锁 | 不是沙箱；越界写文件靠 `scope` 拒绝 + 锁互斥，不做进程级隔离 |
 | 工程透明度 | `journal.jsonl` / 旁路日志 / 巡查层 | 不是可观测平台；没有指标、没有 tracing 后端，只有 JSONL |
 
@@ -25,7 +25,11 @@ grep -n "startLease\|expiredLeases" lib/core.js                   # 租约在派
 grep -n "assertMandate" lib/core.js                               # 授权范围在派发时硬校验
 ```
 
-**它明确不做的事**：不替你判断需求该不该做（那是 Fast_Path 与人的事）、不自动取消卡死的卡（巡查只报）、不保证跨机器协作（`art://` 是本地路径语义）、不给 HTTP 路由做鉴权（默认只听 `127.0.0.1`，见 9. 已知边界）。
+**它明确不做的事**：不替你判断需求该不该做（那是 Fast_Path 与人的事）、不让 Router 自动审批或回收卡死任务（巡查生成处置单，由上游管理者决定催办/延期/回收/升级）、不保证跨机器协作（`art://` 是本地路径语义）、默认只监听 `127.0.0.1`（见 9. 已知边界）。
+
+> **v2.4.0 权威说明**：终审权与巡查处置权已从 Router 上移到执行者的直接上游管理者。本文后文保留的历史实现细节若与本节、状态机图、§3 时序、§7.11 与 §8 工具清单冲突，以 v2.4.0 的代码和这些已更新章节为准。
+>
+> **v2.7.0 组织说明**：默认且唯一模板为 `lean` 精简定稿版——2 个一级部门、2 个二级组、5 个组织节点（含人工根 `gm`）与 3 类常驻 Agent。可派单入口只有 `tech-engineer`（技术中心技术组）与 `admin-frontdesk`（综合行政部行政前台组）；`tech-lead` / `admin-head` 只负责上游终审与巡查；旧 `frontend/backend/docs/research/review` 仅作为历史 id 迁移别名，不再出现在组织中。
 
 ---
 
@@ -55,7 +59,10 @@ graph TD
     end
 
     Prompt -.-> Router
-    Router <--> |26 个 butler_* 工具| Core
+    Manager[上游管理者会话<br/>绑定 review / patrol 监督单]
+    Router <--> |30 个 butler_* 工具（Router 仅拆分派、汇报与只读查询）| Core
+    Core --> |按汇报链创建并投递监督单| Manager
+    Manager --> |终审 / 催办 / 延期 / 回收 / 调容量 / 升级| Core
     Core --> Store
     Core --> Locks
     Core --> Arts
@@ -80,6 +87,7 @@ graph TD
 要点：
 
 - Router 与 Worker **不共享上下文**，只共享磁盘上的任务板；
+- 管理者是独立会话：它收到监督单（任务摘要、验收、工件引用或巡查发现），不是 Router 对话历史；终审及巡查动作必须由该监督单绑定的会话发出；
 - 三条入口（DSH 插件工具、独立 MCP 服务、独立看板 HTML）都收敛到同一个 `ButlerCore`，因此共享同一块看板；
 - Worker 的运行时噪音（重试、日志、临时文件）不产生任何 Router 侧 Token；
 - 架构树状图（v2.3.0）：`lib/architecture.js` 用 `dsh.plugin-tree/1` 描述「插件 → 模块 → 功能项」三层，经 `GET /dsh-agent-butler/api/architecture` 下发；Web 面板「架构」页与独立看板「架构」页签共用同一套纯函数布局（`layoutTree`），契约、字段约束与新插件接入四步见 [TREE_VIEW.md](./TREE_VIEW.md)。
@@ -93,9 +101,10 @@ stateDiagram-v2
     [*] --> queue: butler_add_task
     queue --> work: butler_dispatch_task<br/>（目标文件加锁）
     work --> review: butler_submit_artifact<br/>（跑硬闸门）
-    review --> done: butler_review_task approve
-    review --> queue: butler_review_task reject<br/>（feedback 必填，attempt+1）
-    queue --> cancelled: butler_review_task / cancel
+    review --> done: 管理者 approve（auto_cancel_on_done=false）
+    review --> cancelled: 管理者 approve（默认自动收桌，计入 done）
+    review --> queue: 管理者 reject<br/>（feedback 必填，attempt+1，自动重派）
+    queue --> cancelled: 取消
     work --> cancelled: 取消
     review --> cancelled: 取消
     work --> queue: 释放（review 驳回同级回收）
@@ -115,14 +124,17 @@ stateDiagram-v2
 
 非法跃迁抛 `ButlerError('ILLEGAL_TRANSITION')`，**不会**被静默吞掉——状态机是看板的正确性底线。
 
-### 审查的硬约束
+### 审查的硬约束（v2.4.0）
 
-- `reject` 时 `feedback` 为空 ⇒ `FEEDBACK_REQUIRED`：没有意见的驳回只会让 Worker 重掷骰子，白烧一轮 Token。
-- 闸门未通过时 `approve` ⇒ `GATE_FAILED`，需显式 `force: true` 才能强行通过；强制通过会写入 journal。
+- `butler_submit_artifact` 只跑硬闸门并创建/刷新 `review` 监督单，**不自动通过也不自动关闭**；任务停在 `review` 等待直接上游管理者。
+- 只有监督单绑定的管理者会话能调用 `butler_manager_review`；调用者不匹配 ⇒ `NOT_ASSIGNED_MANAGER`，不是 `review` 单 ⇒ `NOT_REVIEW_ORDER`，非活动状态 ⇒ `ORDER_NOT_ACTIVE`。
+- `reject` 时 `feedback` 为空 ⇒ `FEEDBACK_REQUIRED`。打回后卡片回到队列并自动重派原执行角色，重提生成新的监督单。
+- 管理者没有 `force`：闸门未通过或可机判规则为零时 `approve` ⇒ `MANAGER_GATE_FAILED`，只能打回或升级。人工例外只在面板显式操作并留痕。
+- Router 的 `butler_review_task` 返回 `ROUTER_NOT_REVIEWER`，`butler_reclaim_stale` 返回 `ROUTER_NOT_PATROL`。
 
 ---
 
-## 3. 交互时序（含驳回）
+## 3. 交互时序（v2.4.0：管理者终审，含驳回）
 
 ```mermaid
 sequenceDiagram
@@ -131,6 +143,8 @@ sequenceDiagram
     participant R as Router（主会话）
     participant C as ButlerCore
     participant W as Worker
+    participant H as 宿主
+    participant M as 绑定管理者会话
 
     U->>R: “给落地页加暗黑模式”
     R->>C: butler_add_task(title, acceptance_criteria)
@@ -145,24 +159,29 @@ sequenceDiagram
     W->>W: 独立上下文写代码，落盘
     W->>C: butler_submit_artifact(t-001, "src/hero.jsx", summary)
     C->>C: 解析验收 DSL → 跑规则引擎
+    C->>C: 生成 review 监督单，reviewerFor() 找到直接上游
     C-->>W: gateReport（未通过 1/3：缺少暗黑模式）
+    C->>H: 按监督单创建 manager-* 会话
+    H-->>M: 监督单（任务摘要 + 验收 + 工件引用），不含 Router 历史
     deactivate W
 
     R->>C: butler_collect_results(main)
     C-->>R: 仅摘要 + art:// 引用（不含全文）
 
-    R->>R: 自查：缺少暗黑模式
-    R->>C: butler_review_task(t-001, reject, "请增加暗黑模式开关")
-    C->>C: 释放锁，attempt+1，状态回 queue
-    C->>W: 打回通知（含 feedback）
+    M->>C: butler_self_check + butler_manager_review(reject, "请增加暗黑模式开关")
+    C->>C: 校验 managerSession；释放锁，attempt+1，状态回 queue
+    C->>W: 自动重派原执行角色（带 feedback）
 
     W->>W: 按意见修改
     W->>C: butler_submit_artifact(t-001, "src/hero-v2.jsx", "已补暗黑模式")
-    C-->>W: gateReport（通过 3/3）
+    C-->>W: gateReport（通过 3/3）；新建 review 监督单，仍停在 review
+    C->>H: 创建新管理者会话
+    H-->>M: 新监督单
 
-    R->>C: butler_review_task(t-001, approve)
-    C-->>R: status = done，锁释放
-    R->>U: 汇报完成 + 展示 art:// 引用
+    M->>C: butler_manager_review(approve)
+    C->>C: 校验闸门通过且有可机判规则 → 通过并按设置收桌
+    C-->>M: decision = approve（默认 cancelled + autoClosed，计入 done）
+    R->>U: butler_collect_results 汇报完成 + 展示 art:// 引用
 ```
 
 ---
@@ -373,7 +392,7 @@ sequenceDiagram
     P->>I: analyze(text, enabledRoles, {exists})
     I-->>P: kind / paths / acceptance / subtasks / role
     P->>R: selectRole + loadOf
-    R-->>P: frontend（最专职 → 最空闲）
+    R-->>P: tech-engineer（技术工程）/ admin-frontdesk（行政）——无命中则返回 null 留队列，不硬塞
     P->>C: addTask × N（写 sourceRequestId）
     C-->>P: t-002, t-003
     P->>Q: updateRequest(status:'ingested', taskIds)
@@ -396,9 +415,9 @@ sequenceDiagram
     participant J as journal.jsonl
     participant S as sidechannel/
 
-    U->>P: 点「角色」→ 前端
-    P->>H: GET /api/role?role=frontend&limit=80
-    H->>C: rolePanel({ roleId:'frontend', limit })
+    U->>P: 点「角色」→ 技术工程师
+    P->>H: GET /api/role?role=tech-engineer&limit=80
+    H->>C: rolePanel({ roleId:'tech-engineer', limit })
     C->>J: readJournal({ limit:400 })
     C->>S: readEvents(taskId, { limit:40 }) × 该角色每张卡
     C->>C: 过滤 workerId / suggestedRole 命中的卡<br/>合并事件与旁路日志，按时间倒序
@@ -619,7 +638,7 @@ sequenceDiagram
     loop 长任务期间
         W->>C: butler_heartbeat{task_id} → 到期时间后推
     end
-    Note over W,C: 停止心跳 ⇒ 租约过期 ⇒ butler_reclaim_stale 释放锁并退回 queue
+    Note over W,C: 停止心跳 ⇒ 租约过期 ⇒ 巡查生成 patrol 处置单 ⇒ 绑定管理者 reclaim 释放锁并退回 queue
 ```
 
 四条写成代码的约束：
@@ -627,7 +646,7 @@ sequenceDiagram
 1. **隔离是结构上的，不是提示词层面的**：`assignmentText()` 不接收任何会话历史参数——不是「要求 Worker 忘掉」，而是没东西可记。会话名 `worker-<taskId>-<rand>` 让「谁在做哪张卡」在宿主侧也能一眼认出来（`WORKER_ID_PREFIX`）。
 2. **派发永不因为执行体失败而回滚**：`dispatchTask()`（同步）与 `dispatchTaskSpawned()`（异步申请执行体）刻意分开。理由在 `lib/core.js` 的注释里——申请会话慢且可能失败，而「卡在 work」必须永远同步成功；否则一次宿主抖动就会把刚拿到的锁退回去，让另一张卡抢进来。
 3. **并发有上限**：默认 3 个 `worker-*` 会话（`maxLiveWorkers`，对应架构里「只保留 3–5 个活跃 Session」）。超了回 `WORKER_CAP`，卡留在 `work` 等下一次续跑，而不是静默排队。
-4. **租约过期 ≠ 卡死**：`stalled` 是「看起来很久没动」，`lease_expired` 是「持有人承诺续租却没续」。前者只报，后者可以动手回收——这是巡查（7.10，只报不改）与 `butler_reclaim_stale`（真的释放锁、退回 `queue`）的分界线。
+4. **租约过期 ≠ 卡死**：`stalled` 是「看起来很久没动」，`lease_expired` 是「持有人承诺续租却没续」。两者都只生成巡查处置单，不自动改卡；只有处置单绑定的上游管理者可 `reclaim`（且仅租约过期或执行体不存在时允许），Router 调用旧回收工具返回 `ROUTER_NOT_PATROL`。延期 `extend` 每单仅一次且不超过租约时长。
 
 授权范围（`lib/mandate.js`）的松紧是刻意不对称的：**派发硬拒**（越界 `OUTSIDE_MANDATE`，因为那是在声明要改哪些文件），**提交只留痕**（`mandateViolation`，因为工件常常落在声明之外，硬拦会让「交不了货」变成新的卡点）。空 `scope` 的语义是「没声明范围」，卡上标 `scoped: false`，不假装有边界。
 
@@ -647,11 +666,11 @@ v2.2.0 的三层修法：
 
 ### 工具（Host 半，`lib/tools.js`）
 
-9 个基础工具 + 4 个 v1.1.0 工具 + 5 个 v1.2.0 工具 + 1 个 v1.3.0 工具 + 1 个 v1.4.0 工具 + 1 个 v1.5.0 工具 + 1 个 v1.6.0 工具 + 2 个 v2.0.0 工具 + 2 个 v2.1.0 工具（共 26 个），参数名严格按规格。
+9 个基础工具 + 4 个 v1.1.0 工具 + 5 个 v1.2.0 工具 + 1 个 v1.3.0 工具 + 1 个 v1.4.0 工具 + 1 个 v1.5.0 工具 + 1 个 v1.6.0 工具 + 2 个 v2.0.0 工具 + 2 个 v2.1.0 工具 + 4 个 v2.4.0 工具（共 30 个），参数名严格按规格。
 
 基础与 v1.1.0：`butler_add_task{title,desc,acceptance_criteria,project_id}`、`butler_dispatch_task{task_id,worker_id,target_files}`、`butler_submit_artifact{task_id,art_url,summary,self_check_result}`、`butler_review_task{task_id,status,feedback,force,keep_open}`、`butler_lock_resource{resource_path,agent_id,ttl_ms}`、`butler_unlock_resource{resource_path,agent_id}`、`butler_collect_results{project_id}`、`butler_list_tasks{project_id,status}`、`butler_read_artifact{art_url,max_bytes}`、`butler_cancel_task{task_id,reason}`、`butler_log_event{task_id,level,message,worker_id}`、`butler_worker_logs{task_id,limit}`、`butler_ack_feedback{task_id}`。
 
-v1.2.0 新增：`butler_capture_request{text}`、`butler_open_requests{status,limit}`、`butler_ingest_request{request_id,project_id,auto_dispatch,tasks[]}`、`butler_ignore_request{request_id,reason}`、`butler_roster{action,role,name,kinds[],capacity,enabled,note}`。
+v1.2.0 新增：`butler_capture_request{text}`、`butler_open_requests{status,limit}`、`butler_ingest_request{request_id,project_id,auto_dispatch,tasks[]}`、`butler_ignore_request{request_id,reason}`、`butler_roster{...}`。v2.4.0 起 `butler_roster` 扩展为 `{action, template_id, role, name, kinds, capacity, enabled, note, parent_id, department_id, duties, oversight_capacity, dispatchable}`：`list` 返回交付产线、组织、部门与负载；`set` 可新建/调整职位（可绑定上级、部门、职责与可接任务类型）；`apply_template{template_id:'enterprise'|'simple'}` 切换模板（含五条兼容交付产线）。
 
 v1.3.0 新增：`butler_scan_sessions{max_sessions,hours,workspace,min_chars,persist,limit}` —— 读 DSH 会话存档挖需求，默认入箱且**永久去重**（`dedupeWindowMs: Infinity`），回执给出每个会话抽到几条。
 
@@ -669,11 +688,15 @@ v2.0.0 新增：`butler_watchdog{stale_minutes}`（只读巡查，返回 finding
 
 v2.0.0（参数扩展）：`butler_settings` 另可读写 `stale_minutes` / `router_prompt_extra`，与上面四个布尔开关一起放在 `settings.json`。
 
-v2.1.0 新增：`butler_heartbeat{task_id}`（续租，把 `lease.expiresAt` 按 `leaseMinutes` 往后推）、`butler_reclaim_stale{dry_run,redispatch}`（回收租约过期的卡：释放该卡持有的文件锁、状态退回 `queue`、可选按原 worker 重派；`dry_run` 先预演）。
+v2.1.0 新增：`butler_heartbeat{task_id}`（续租，把 `lease.expiresAt` 按 `leaseMinutes` 往后推）、`butler_reclaim_stale{dry_run,redispatch}`（v2.4.0 起停用，固定返回 `ROUTER_NOT_PATROL`；租约过期改为巡查生成处置单，由绑定的上游管理者回收）。
 
 v2.1.0（参数扩展）：`butler_dispatch_task{task_id,worker_id,target_files,scope,mandate_hours,spawn}` —— `scope` 是授权范围（省略即等于 `target_files`，空数组表示不声明范围），`spawn:false` 只记账不开执行体；`butler_settings` 另可读写 `spawn_workers` / `max_live_workers` / `lease_minutes`。
 
 v2.2.0（参数扩展）：`butler_dispatch_task` 增 `force`（解除 `spawn_blocked`、跳过退避；宿主没修好时不要连点）；`butler_heartbeat` 增 `worker_session` / `human`——不传时按 `agents.currentInitiator()` 推断调用者，与卡上 `workerSession` 不一致即 `NOT_LEASE_OWNER`，`human:true` 是面板手动续租的显式放行。
+
+v2.4.0（权力上移）：`butler_submit_artifact` 只跑硬闸门并生成/刷新 `review` 监督单，不再自动通过；返回值含 `reviewAssignment`。新增 `butler_manager_review{assignment_id,decision,feedback}`（绑定管理者终审，无 force；闸门未过、可机判规则为零、驳回无 feedback 均拒绝）、`butler_manager_escalate{assignment_id,reason}`（沿汇报链升级，到顶转人工）、`butler_manager_patrol{order_id,action,reason,minutes,delta,role_id,redispatch}`（nudge / extend / reclaim / adjust_capacity / escalate / resolve；仅绑定管理者可调用，extend 每单一次，resolve 要求原条件已消失）与 `butler_patrol{action:'list'|'sweep'}`（只读清单 / 手动触发巡查）。Router 的 `butler_review_task` 固定返回 `ROUTER_NOT_REVIEWER`。
+
+> **v2.4.0 已删除旧的版本行为**：`butler_review_task` 不再能审核通过/驳回；`butler_submit_artifact` 不再触发自动通过；`/api/review` 仅保留为人工面板的显式覆盖通道并留痕。
 
 > `butler_ingest_request` 的 `auto_dispatch:true` 把「建卡 + 派发」合成一步（UI 的「拆解并派发」走同一路径）。
 > 逐卡派发失败**不回滚建卡**，只在返回值里记 `{taskId, ok:false, code, reason}` —— 锁冲突不该让已经建好的卡白费。
@@ -689,7 +712,7 @@ v2.2.0（参数扩展）：`butler_dispatch_task` 增 `force`（解除 `spawn_bl
 | GET | `/dsh-agent-butler/api/logs` | journal（可 `?limit=&task=`） |
 | POST | `/dsh-agent-butler/api/add_task` | 建卡 |
 | POST | `/dsh-agent-butler/api/dispatch` | 派发 |
-| POST | `/dsh-agent-butler/api/review` | 通过 / 驳回 |
+| POST | `/dsh-agent-butler/api/review` | 人工显式覆盖（force/keep_open 留痕）；正常终审走管理者的 `butler_manager_review` |
 | POST | `/dsh-agent-butler/api/cancel` | 取消 |
 | GET | `/dsh-agent-butler/api/inbox` | 打回意见收件箱 |
 | POST | `/dsh-agent-butler/api/ack` | 关闭某条打回提醒 |
@@ -704,7 +727,8 @@ v2.2.0（参数扩展）：`butler_dispatch_task` 增 `force`（解除 `spawn_bl
 | GET/POST | `/dsh-agent-butler/api/settings` | 读/改四个开关 + 五个旋钮：`auto_cancel_on_done` / `auto_ingest` / `auto_dispatch` / `capture_im` / `stale_minutes` / `router_prompt_extra` / `spawn_workers` / `max_live_workers` / `lease_minutes` |
 | GET/POST | `/dsh-agent-butler/api/watchdog` | GET 只读巡查（`?stale_minutes=` 仅本次生效）；POST 改巡查规矩（阈值 / 临时规范）并回最新巡查 |
 | GET/POST | `/dsh-agent-butler/api/heartbeat` | 续租（`task_id`，可选 `worker_session` / `human`；GET 读 query，POST 读 body）（v2.2.0 起校验归属） |
-| GET/POST | `/dsh-agent-butler/api/reclaim` | 回收租约过期的卡：GET 等价 `dry_run=1` 只预演，POST 才真的释放锁并退回 `queue`（`redispatch=1` 顺便重派）（v2.1.0） |
+| GET/POST | `/dsh-agent-butler/api/reclaim` | 回收租约过期的卡：GET 等价 `dry_run=1` 只预演，POST 才真的释放锁并退回 `queue`（`redispatch=1` 顺便重派）（v2.1.0；v2.4.0 起面板仍可用，Router 工具调用被拒绝） |
+| GET/POST | `/dsh-agent-butler/api/oversight` | GET 只读监督单/巡查结果；POST 仅人工触发巡查（`sweep`）、补派未绑定会话的监督单或显式人工接管关闭巡逻单（v2.4.0） |
 | GET | `/dsh-agent-butler/api/executor` | 执行层能力自检：`available / canCreate / canSend / spawnWorkers / liveWorkers / orphans / reason`（v2.2.0） |
 | POST | `/dsh-agent-butler/api/archive` | 归档终态旧卡到 `board-archive.jsonl`（`older_than_days` / `dry_run` / `project_id`）（v2.2.0） |
 | GET | `/dsh-agent-butler/kanban` | 独立看板 HTML |

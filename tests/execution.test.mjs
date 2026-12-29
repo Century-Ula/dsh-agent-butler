@@ -157,16 +157,63 @@ test('executor：创建会话并投递派活，超过并发上限则拒开', asy
   assert.equal(capped.code, 'WORKER_CAP');
 });
 
+test('executor：自动入箱无 initiator 时用在线来源会话作父会话派发', async () => {
+  const { core, root } = makeCore();
+  try {
+    const live = { id: 'session-live-origin' };
+    fs.writeFileSync(
+      path.join(core.store.base, 'router.json'),
+      JSON.stringify({ id: 'worker-old-offline', at: '2026-12-22T16:49:06.960Z', source: 'tool:butler_heartbeat' }),
+    );
+    const activations = [];
+    core.setSettings({ autoIngest: true, autoDispatch: true, spawnWorkers: true, maxLiveWorkers: 6 });
+    core.useHost({
+      agents: {
+        currentInitiator: () => undefined,
+        get: (id) => (id === live.id ? live : undefined),
+        list: () => [],
+        create: async ({ sessionId }) => ({ agent: { id: sessionId }, dispose: async () => {} }),
+      },
+      subagents: {
+        getProvider: () => ({ name: 'spawn' }),
+        startActivation: async (spec) => {
+          activations.push(spec);
+          return { childId: spec.childId, dispose: async () => {} };
+        },
+        sendMessage: async () => {},
+      },
+    });
+    const captured = core.captureRequest({ text: '请修复登录页面样式问题', sessionId: live.id, agentId: live.id, source: 'inbox' });
+    assert.equal(captured.captured, true);
+    assert.equal(captured.auto?.ran, true);
+    const taskId = captured.auto.taskIds[0];
+    let task;
+    for (let i = 0; i < 100; i += 1) {
+      task = core.listTasks({}).tasks.find((item) => item.id === taskId);
+      if (task?.workerSession || task?.workerSpawnError) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(activations.length, 1);
+    assert.equal(activations[0].parent, live);
+    assert.equal(task.status, 'work');
+    assert.match(task.workerSession, /^worker-/);
+    assert.equal(task.workerSpawnError, null);
+    assert.equal(task.workerAssignError, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------- core 集成
 test('核心：派发写入租约与授权范围，越界目标被拒', () => {
   const { core, root } = makeCore();
   try {
     const task = core.addTask({ title: '改 hero', acceptance: 'require: x' });
     assert.throws(
-      () => core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: ['src/hero.jsx'], scope: ['docs/'] }),
+      () => core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: ['src/hero.jsx'], scope: ['docs/'] }),
       (error) => error.code === 'OUTSIDE_MANDATE',
     );
-    const dispatched = core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: ['src/hero.jsx'], scope: ['src/'] });
+    const dispatched = core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: ['src/hero.jsx'], scope: ['src/'] });
     assert.equal(dispatched.task.status, 'work');
     assert.equal(dispatched.task.mandate.scoped, true);
     assert.deepEqual(dispatched.task.mandate.scope, ['src/']);
@@ -181,7 +228,7 @@ test('核心：心跳推迟租约，过期后 reclaimStale 收回并释放锁', 
   const { core, root } = makeCore();
   try {
     const task = core.addTask({ title: '长任务', acceptance: 'require: x' });
-    core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: ['src/a.js'] });
+    core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: ['src/a.js'] });
     const before = core.listTasks({ status: 'work' }).tasks[0].lease.expiresAt;
 
     const beat = core.heartbeat({ taskId: task.id });
@@ -201,7 +248,7 @@ test('核心：心跳推迟租约，过期后 reclaimStale 收回并释放锁', 
     assert.equal(reclaimed.reclaimed.length, 1);
     assert.equal(reclaimed.reclaimed[0].task.status, 'queue');
     assert.equal(reclaimed.reclaimed[0].task.workerId, null);
-    assert.equal(reclaimed.reclaimed[0].task.lastWorkerId, 'frontend');
+    assert.equal(reclaimed.reclaimed[0].task.lastWorkerId, 'tech-engineer');
     assert.equal(reclaimed.reclaimed[0].freedLocks.length, 1);
     assert.equal(core.boardSnapshot().locks.length, 0);
   } finally {
@@ -226,7 +273,7 @@ test('核心：dispatchTaskSpawned 把执行体会话写回卡片', async () => 
       subagents: { sendMessage: async () => {} },
     });
     const task = core.addTask({ title: '带执行体', acceptance: 'require: x' });
-    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     assert.equal(result.worker.ok, true);
     assert.equal(result.worker.delivered, true);
     assert.match(result.task.workerSession, /^worker-/);
@@ -240,13 +287,14 @@ test('核心：巡查把租约过期报成 lease_expired', async () => {
   const { core, root } = makeCore();
   try {
     const task = core.addTask({ title: '租约过期', acceptance: 'require: x' });
-    core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     ageLease(core, task.id, 90);
     const report = core.watchdog();
     const finding = report.findings.find((item) => item.kind === 'lease_expired' && item.taskId === task.id);
     assert.ok(finding, '应报 lease_expired');
     assert.equal(finding.severity, 'error');
-    assert.match(finding.hint, /butler_reclaim_stale/);
+    assert.match(finding.hint, /上游管理者/);
+    assert.match(finding.hint, /Router 不回收/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

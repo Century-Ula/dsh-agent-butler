@@ -37,7 +37,7 @@ const LEGACY_BRAND = /(?:[^A-Za-z]|^)Agent Butler/g;
 const LEGACY_ALLOWLIST = new Map([
   ['lib/ingest.js', 2], // LEGACY_SELF_NOTICE_PREFIX 常量 + NOTICE_PATTERNS 里的旧正则
   ['CHANGELOG.md', 1], // 兼容说明
-  ['README.md', 1], // 命名约定里的兼容说明
+  ['docs/README.full.md', 1], // 第 401 行记录 `LEGACY_SELF_NOTICE_PREFIX`（`【Agent Butler`）的历史来由
 ]);
 
 const SCAN_EXTENSIONS = new Set(['.js', '.mjs', '.md', '.json', '.yml', '.yaml', '.svg', '.html', '.txt']);
@@ -77,7 +77,7 @@ function readJson(rel) {
 }
 
 test('rebrand：路由提示、通知前缀与展示文案统一为 dsh-Agent-Butler', () => {
-  assert.equal(ROUTER_PROMPT.split('\n')[0], '## dsh-Agent-Butler (task board)');
+  assert.equal(ROUTER_PROMPT.split('\n')[0], '## dsh-Agent-Butler (任务板)');
   assert.equal(SELF_NOTICE_PREFIX, '【dsh-Agent-Butler');
   assert.equal(LEGACY_SELF_NOTICE_PREFIX, '【Agent Butler');
 
@@ -124,7 +124,7 @@ test('rebrand：扫描器正负样本自检（守卫本身不能失效）', () =
   assert.equal(scanText('超级智能体管家 Agent Butler').legacy, 1);
 
   const mustMiss = [
-    '## dsh-Agent-Butler (task board)',
+    '## dsh-Agent-Butler (任务板)',
     "ctx.set('dshAgentButler', core)",
     'label: dsh-Agent-Butler',
     'dsh-Agent-Butler 的看板打不开',

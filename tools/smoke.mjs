@@ -600,7 +600,7 @@ function stageRoutes() {
   };
 
   registerButlerRoutes(fakeCtx, { core, packageRoot, log: () => {} });
-  assert.equal(registered.size, 26, `应注册 26 条路由，实际 ${registered.size}`);
+  assert.equal(registered.size, 27, `应注册 27 条路由，实际 ${registered.size}`);
   for (const suffix of ['requests', 'capture', 'ingest', 'ignore', 'roster']) {
     assert.ok(
       registered.has(`/dsh-agent-butler/api/${suffix}`),

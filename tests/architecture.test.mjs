@@ -56,7 +56,7 @@ test('架构契约：schema 与 plugin 元信息', () => {
   assert.equal(ARCHITECTURE.schema, TREE_SCHEMA);
   assert.equal(ARCHITECTURE.plugin.id, 'dsh-agent-butler');
   assert.equal(ARCHITECTURE.plugin.name, 'dsh-Agent-Butler');
-  assert.equal(ARCHITECTURE.plugin.summary, 'Router/Worker 两层协作 · 26 工具');
+  assert.equal(ARCHITECTURE.plugin.summary, 'Router/Worker 两层协作 · 30 工具');
   assert.equal(ARCHITECTURE.plugin.file, 'lib/index.js');
   // 版本号不许和 package.json 漂移
   const pkg = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
@@ -99,16 +99,18 @@ test('架构契约：每个节点的 file 在仓库里真实存在', () => {
   }
 });
 
-test('架构契约：26 个 butler_* 工具名齐全', () => {
+  test('架构契约：30 个 butler_* 工具名齐全', () => {
   const haystack = JSON.stringify(ARCHITECTURE);
   for (const name of TOOL_NAMES) {
     assert.ok(haystack.includes(name), `架构树里缺少工具 ${name}`);
   }
   const stats = treeStats(ARCHITECTURE.root);
-  assert.equal(stats.tools, 26, `treeStats().tools 应为 26，实际 ${stats.tools}`);
+    assert.equal(stats.tools, 30, `treeStats().tools 应为 30，实际 ${stats.tools}`);
   assert.equal(stats.modules, 7, `treeStats().modules 应为 7，实际 ${stats.modules}`);
-  assert.equal(stats.features, 32, `treeStats().features 应为 32，实际 ${stats.features}`);
-  assert.equal(stats.routes, 26, `treeStats().routes 应为 26，实际 ${stats.routes}`);
+    assert.equal(stats.features, 33, `treeStats().features 应为 33，实际 ${stats.features}`);
+  // v2.3.2 新增 /api/poll（C4 轮询聚合）：26 → 27
+  // v2.8.0 新增 /api/task-text（卡片「展开全文」按需取长文本）：28 → 29
+  assert.equal(stats.routes, 30, `treeStats().routes 应为 30，实际 ${stats.routes}`);
 });
 
 test('架构契约：deps 全部指向存在的节点', () => {

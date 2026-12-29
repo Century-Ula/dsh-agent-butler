@@ -34,7 +34,7 @@ test('watchdog：卡在 work 太久会被判 stalled，并给出可执行 hint',
   const { core, root } = makeCore();
   try {
     const task = core.addTask({ title: '停在 work 的卡', acceptance: 'require: x' });
-    core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     ageTask(core, task.id, DEFAULT_STALE_MINUTES + 30);
 
     const report = core.watchdog();
@@ -42,18 +42,19 @@ test('watchdog：卡在 work 太久会被判 stalled，并给出可执行 hint',
     assert.ok(stalled, '应该报 stalled');
     assert.equal(stalled.severity, 'error');
     assert.match(stalled.detail, /分钟/);
-    assert.match(stalled.hint, /butler_worker_logs/);
+    assert.match(stalled.hint, /上游管理者/);
+    assert.match(stalled.hint, /Router 只报告/);
     assert.equal(report.summary.error >= 1, true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('watchdog：卡在 review 太久是 warn（不会误判成 error）', () => {
+test('watchdog：未通过的卡留在 review，拖太久是 warn（不会误判成 error）', () => {
   const { core, root } = makeCore();
   try {
-    const task = core.addTask({ title: '待验收', acceptance: 'min_bytes: 1' });
-    core.dispatchTask({ taskId: task.id, workerId: 'docs', targetFiles: [] });
+    const task = core.addTask({ title: '待验收', acceptance: 'require: 尚未提供的证据' });
+    core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     const file = path.join(root, 'art.txt');
     fs.writeFileSync(file, 'hello world');
     core.submitArtifact({ taskId: task.id, artUrl: file, summary: 'ok' });
@@ -81,7 +82,8 @@ test('watchdog：work 卡没有 workerId 属于状态坏了', () => {
     const broken = report.findings.find((item) => item.kind === 'no_worker');
     assert.ok(broken);
     assert.equal(broken.severity, 'error');
-    assert.match(broken.hint, /butler_cancel_task/);
+    assert.match(broken.hint, /上游管理者/);
+    assert.match(broken.hint, /Router/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -100,7 +102,8 @@ test('watchdog：自动派发失败的卡会被翻出来', () => {
     const report = core.watchdog();
     const failed = report.findings.find((item) => item.kind === 'dispatch_failed' && item.taskId === task.id);
     assert.ok(failed, '应该报 dispatch_failed');
-    assert.match(failed.hint, /butler_dispatch_task/);
+    assert.match(failed.hint, /上游管理者/);
+    assert.match(failed.hint, /Router 不直接改派/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -110,7 +113,7 @@ test('watchdog：闸门未过的 review 卡会被点名', () => {
   const { core, root } = makeCore();
   try {
     const task = core.addTask({ title: '闸门会挂', acceptance: 'require: 绝对不会出现的字符串' });
-    core.dispatchTask({ taskId: task.id, workerId: 'docs', targetFiles: [] });
+    core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     const file = path.join(root, 'gate.txt');
     fs.writeFileSync(file, 'hello');
     const submitted = core.submitArtifact({ taskId: task.id, artUrl: file, summary: 'ok' });
@@ -118,7 +121,8 @@ test('watchdog：闸门未过的 review 卡会被点名', () => {
     const report = core.watchdog();
     const gate = report.findings.find((item) => item.kind === 'gate_failed' && item.taskId === task.id);
     assert.ok(gate);
-    assert.match(gate.hint, /reject/);
+    assert.match(gate.hint, /上游管理者/);
+    assert.match(gate.hint, /待自查/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -133,7 +137,7 @@ test('watchdog：收件箱积压 / 活跃会话过多 / 组织容量对不上团
     // 6 个不同会话各一张在制卡 → 超过 5
     for (let i = 0; i < MAX_ACTIVE_SESSIONS + 1; i += 1) {
       const task = core.addTask({ title: `会话 ${i} 的活`, acceptance: 'require: x', sessionId: `s-${i}` });
-      core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+      core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     }
     const report = core.watchdog();
     const kinds = new Set(report.findings.map((item) => item.kind));
@@ -205,7 +209,7 @@ test('roster：默认组织容量合计 20（架构文档的团队规模）', ()
   try {
     const summed = rosterSummary(core.store, []);
     assert.equal(summed.totals.capacity, TEAM_SIZE_TARGET);
-    assert.equal(summed.totals.roles, 5);
+    assert.equal(summed.totals.roles, 2);
     const report = core.watchdog();
     assert.equal(report.findings.some((item) => item.kind === 'team_size'), false, '容量刚好 20 时不该提示团队规模不符');
   } finally {
@@ -217,7 +221,7 @@ test('tools：巡查与规则工具可用，且只能改规则不能改卡', asy
   const { core, root } = makeCore();
   try {
     const tools = createButlerTools(core);
-    assert.equal(tools.length, 26);
+  assert.equal(tools.length, 30);
     const byName = new Map(tools.map((item) => [item.name, item]));
     const watchdog = byName.get('butler_watchdog');
     const rules = byName.get('butler_rules');

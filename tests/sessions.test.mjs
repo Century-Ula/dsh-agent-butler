@@ -133,6 +133,16 @@ test('isRequirementText：宿主注入文本、寒暄与一句话指令都不算
     false,
   );
   assert.equal(isRequirementText('【dsh-Agent-Butler 打回通知】任务 t-001 被前台驳回'), false);
+  // Agent 转告与被信封包住的派活同样不是人提的需求；会话挖掘必须和实时入箱同口径
+  assert.equal(isRequirementText('Agent lead sent a message: 子任务 t-643 已完成，请查收。'), false);
+  assert.equal(
+    isRequirementText(
+      'Agent agent-4 sent a message: \n  【dsh-Agent-Butler 派活】任务 t-643（项目 main）\n目标：修复噪声入箱',
+    ),
+    false,
+  );
+  assert.equal(isRequirementText('Agent code review bot sent a message: 子任务 t-643 已完成，请查收。'), false);
+  assert.equal(isRequirementText('给操作手册补充 Agent 转告格式的说明文档'), true);
 });
 
 test('extractRequirements：一轮只取开场那句，追问不进候选', () => {

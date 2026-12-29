@@ -54,15 +54,30 @@
   button.mini { padding: 3px 8px; font-size: 11.5px; }
   button[disabled] { opacity: .5; cursor: default; }
   input, textarea, select { font: inherit; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); width: 100%; }
+  .org-check-row { display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; margin-top: 6px; cursor: pointer; line-height: 18px; box-sizing: border-box; }
+  .org-check-input[type="checkbox"] { flex: 0 0 16px; width: 16px; height: 16px; margin: 0; padding: 0; box-sizing: border-box; }
   textarea { min-height: 76px; resize: vertical; }
   .wrap { padding: 12px 20px 20px; }
   .wizard { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 12px 14px; margin-bottom: 12px; }
   .wizard summary { cursor: pointer; font-weight: 600; }
   .kv { display: grid; grid-template-columns: 120px 1fr; gap: 4px 10px; margin-top: 10px; font-size: 12px; }
   .kv code, code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; background: var(--panel-2); padding: 1px 5px; border-radius: 5px; }
-  .lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
-  @media (max-width: 1100px) { .lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 640px) { .lanes { grid-template-columns: 1fr; } }
+  /* r-708 #3（t-1645）：三条未完成泳道拉满一个"最小泳道区"高度（align-items: stretch），
+     最末一行留给已完成留档条（auto，高 46px）。这样收起后的已完成卡片只占矮条，
+     在泳道区内的可视面积占比恒 ≤10%（3 列：500px 区 / 2 列：660px 区 / 1 列：520px 区），
+     且不随窗口宽度、卡片密度变化。minmax(min-content, 1fr) 保证展开留档时泳道不被压扁。 */
+  .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(min-content, 1fr) auto; gap: 12px; align-items: stretch; min-height: 500px; }
+  @media (max-width: 1100px) { .lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(min-content, 1fr) minmax(min-content, 1fr) auto; min-height: 660px; } }
+  @media (max-width: 640px) { .lanes { grid-template-columns: 1fr; grid-template-rows: minmax(min-content, 1fr) minmax(min-content, 1fr) minmax(min-content, 1fr) auto; min-height: 520px; } }
+  /* r-708 #4：已完成留档条不占三列泳道。完成即收起勾选时是 46px 矮条（可点开），取消勾选时完整展示。 */
+  .done-archive { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .done-archive.collapsed { height: 46px; }
+  .done-archive-head { display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; color: var(--fg); text-align: left; }
+  .done-archive-head[disabled] { opacity: 1; cursor: default; }
+  .done-archive-head[disabled]:hover { border-color: transparent; }
+  .done-archive-head b { font-weight: 600; }
+  .done-archive-hint { margin-left: auto; color: var(--fg-2); font-size: 11.5px; }
+  .done-archive-body { display: flex; flex-direction: column; gap: 9px; padding: 9px; max-height: 38vh; overflow: auto; border-top: 1px solid var(--line); }
   .lane { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); display: flex; flex-direction: column; min-height: 140px; }
   .lane-head { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: 1px solid var(--line); }
   .lane-name { font-weight: 650; font-size: 12.5px; }
@@ -189,6 +204,8 @@
     { key: 'review', label: '待自查', hint: '已提交，等待硬闸门' },
     { key: 'done', label: '已完成', hint: '闸门通过' }
   ];
+  // 顶部统计仍用全部状态；任务列表只展示未完成的状态，历史数据不动。
+  var VISIBLE_LANES = LANES.filter(function (lane) { return lane.key !== 'done'; });
   var state = {
     board: null,
     logs: [],
@@ -197,6 +214,7 @@
     error: null,
     notice: null,
     busy: false,
+    doneOpen: false,
     project: '',
     drafts: {},
     view: 'board',
@@ -220,9 +238,12 @@
       else if (key.indexOf('on') === 0) node.addEventListener(key.slice(2), attrs[key]);
       else if (attrs[key] !== null && attrs[key] !== undefined) node.setAttribute(key, attrs[key]);
     });
-    (children || []).forEach(function (child) {
+    // t-1645：children 既可能是数组，也可能直接是字符串（cardFor 里 el('span', {...}, task.id)）。
+    // 旧写法对字符串调用 .forEach 会抛 TypeError，整个看板在有卡时都渲染不出来。
+    var list = children === null || children === undefined ? [] : (Array.isArray(children) ? children : [children]);
+    list.forEach(function (child) {
       if (child === null || child === undefined) return;
-      node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+      node.appendChild(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
     });
     return node;
   }
@@ -685,7 +706,7 @@
     box.appendChild(bar);
 
     var tasks = data.tasks || {};
-    [['执行中', tasks.work], ['待自查', tasks.review], ['已完成', tasks.done]].forEach(function (pair) {
+    [['执行中', tasks.work], ['待自查', tasks.review]].forEach(function (pair) {
       var cards = pair[1] || [];
       box.appendChild(el('div', { class: 'lane-head', style: 'border:0;padding:10px 0 4px' }, [
         el('span', { class: 'lane-name' }, [pair[0]]),
@@ -858,7 +879,12 @@
     if (task.status === 'review') {
       actions.push(el('button', { class: 'ok mini', onclick: function () {
         guard('通过 ' + task.id, function () {
-          return post(API + '/review', { task_id: task.id, status: 'approve' });
+          return post(API + '/review', { task_id: task.id, status: 'approve' }).then(function (payload) {
+            // r-708 #4：approve 后重新折叠（先手动展开过也收回去）；
+            // 开关关闭时 autoCollapse 为 false，完整留档展示不受影响。
+            state.doneOpen = false;
+            return payload;
+          });
         });
       } }, ['通过']));
       actions.push(el('button', { class: 'danger mini', onclick: function () { draft.mode = 'reject'; render(); } }, ['打回重做']));
@@ -1011,36 +1037,33 @@
           el('thead', null, [head]),
           el('tbody', null, rows)
         ]));
-        var autoClose = !!(state.board && state.board.settings && state.board.settings.autoCancelOnDone);
-        var toggle = el('input', { type: 'checkbox' });
+        // 与主面板一致：未配置时按默认开启处理，只有显式 false 才是取消勾选。
+        var autoClose = !(state.board && state.board.settings && state.board.settings.autoCancelOnDone === false);
+        var toggle = el('input', { type: 'checkbox', class: 'org-check-input' });
         toggle.checked = autoClose;
         toggle.addEventListener('change', function () {
-          fetch(API + '/settings', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ auto_cancel_on_done: toggle.checked })
-          }).then(function (response) { return response.json(); }).then(function () {
+          post(API + '/settings', { auto_cancel_on_done: toggle.checked }).then(function (payload) {
+            // 以服务端落盘后的返回值为准先更新 state，再 refresh 对齐整板。
+            var enabled = payload && payload.autoCancelOnDone !== undefined ? !!payload.autoCancelOnDone : toggle.checked;
+            state.board = state.board || {};
+            state.board.settings = Object.assign({}, state.board.settings || {}, { autoCancelOnDone: enabled });
+            if (enabled) state.doneOpen = false;
             return refresh();
           }).catch(function (error) {
-            // `banner` 是 render() 里的局部变量，这里只能直接写 DOM，避免 ReferenceError。
-            var box = document.getElementById('banner');
-            // P2-7：不再用 innerHTML 拼 error.message（浏览器把 message 当 HTML 解析 = XSS 面），
-            // 改成建节点再赋 textContent。
-            if (box) {
-              var pre = el('pre', { class: 'err' });
-              pre.textContent = '保存失败：' + (error && error.message ? error.message : error);
-              box.textContent = '';
-              box.appendChild(pre);
-            }
+            // 保存失败：写进 state.error 再由 render() 画到提示条（render 会先清空 #banner，
+            // 直接写 DOM 会被立刻擦掉）。state.board 没被改过，复选框按服务端旧状态回弹，
+            // 不会停在没保存成功的勾选态；原因由 error 提示，不会静默。
+            state.error = '保存失败：' + (error && error.message ? error.message : error);
+            render();
           });
         });
         orgBox.appendChild(el('label', { class: 'sub', style: 'display:flex;align-items:center;gap:8px;margin-top:10px' }, [
           toggle,
-          ' 完成即关闭：approve 通过后把卡片收起来，不让做完的卡堵住泳道（取消勾选则保留在「已完成」留档）'
+          ' 完成即收起：approve 通过后把已完成卡折叠为底部矮条，可点击展开；不改状态、不删记录（取消勾选则完整展示已完成留档）'
         ]));
         // v1.7.0：第二个开关——需求进箱后是否立刻拆卡派角色
         var autoIngest = !!(state.board && state.board.settings && state.board.settings.autoIngest);
-        var ingestToggle = el('input', { type: 'checkbox' });
+        var ingestToggle = el('input', { type: 'checkbox', class: 'org-check-input' });
         ingestToggle.checked = autoIngest;
         ingestToggle.addEventListener('change', function () {
           fetch(API + '/settings', {
@@ -1063,23 +1086,20 @@
         });
         orgBox.appendChild(el('label', { class: 'sub', style: 'display:flex;align-items:center;gap:8px;margin-top:6px' }, [
           ingestToggle,
-          ' 自动拆解派发：需求一进箱就拆卡（取消勾选则留在收件箱等人工拆解）'
+          ' 自动拆解派发：每 60 秒检查积压，所属会话有工作的需求自动拆卡并派给对应部门，无工作的满 5 分钟清理（取消勾选则暂停，保留在收件箱等人工）'
         ]));
-        // v1.8.0：第三个开关——建出来的卡是否立刻按类型派给部门
-        var autoDispatch = !!(state.board && state.board.settings && state.board.settings.autoDispatch);
-        var dispatchToggle = el('input', { type: 'checkbox' });
-        dispatchToggle.checked = autoDispatch;
-        dispatchToggle.addEventListener('change', function () {
+        var autoDeletePending = !(state.board && state.board.settings && state.board.settings.autoDeletePendingRequests === false);
+        var deleteToggle = el('input', { type: 'checkbox', class: 'org-check-input' });
+        deleteToggle.checked = autoDeletePending;
+        deleteToggle.addEventListener('change', function () {
           fetch(API + '/settings', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ auto_dispatch: dispatchToggle.checked })
+            body: JSON.stringify({ auto_delete_pending_requests: deleteToggle.checked })
           }).then(function (response) { return response.json(); }).then(function () {
             return refresh();
           }).catch(function (error) {
             var box = document.getElementById('banner');
-            // P2-7：不再用 innerHTML 拼 error.message（浏览器把 message 当 HTML 解析 = XSS 面），
-            // 改成建节点再赋 textContent。
             if (box) {
               var pre = el('pre', { class: 'err' });
               pre.textContent = '保存失败：' + (error && error.message ? error.message : error);
@@ -1088,9 +1108,9 @@
             }
           });
         });
-        orgBox.appendChild(el('label', { class: 'sub', style: 'display:flex;align-items:center;gap:8px;margin-top:6px' }, [
-          dispatchToggle,
-          ' 自动派发：建出来的卡按类型（代码/文档/调研/设计/运维）直接派给对应部门，不用再点「派发」'
+        orgBox.appendChild(el('label', { class: 'sub org-check-row' }, [
+          deleteToggle,
+          ' 自动删除待处理信件：沿用既有条件自动清理（取消勾选只停删除，自动拆解和派发照常）'
         ]));
         // v1.9.0：聊天机器人的消息不进收件箱，这里只说明，不做开关（避免误开后满板 QQ 卡）
         orgBox.appendChild(el('p', { class: 'sub', style: 'margin-top:10px' }, [
@@ -1105,7 +1125,7 @@
 
     var lanes = document.getElementById('lanes');
     lanes.innerHTML = '';
-    LANES.forEach(function (lane) {
+    VISIBLE_LANES.forEach(function (lane) {
       var cards = (project && project.lanes && project.lanes[lane.key]) || [];
       var body = cards.length ? cards.map(cardFor) : [el('div', { class: 'empty' }, ['空'])];
       lanes.appendChild(el('div', { class: 'lane' }, [
@@ -1116,6 +1136,36 @@
         el('div', { class: 'lane-body' }, body)
       ]));
     });
+    // r-708 #4「留档开关」：已完成卡不占三列未完成泳道，而是单独一条留档区。
+    //  - 勾选「完成即收起」：折叠成 46px 矮条，点头部可手动展开/收起；approve 后重新折叠。
+    //  - 取消勾选：始终完整展示已完成卡片。状态只来自服务端 settings，轮询/刷新后不变。
+    var autoCollapse = !(state.board && state.board.settings && state.board.settings.autoCancelOnDone === false);
+    var doneCollapsed = autoCollapse && !state.doneOpen;
+    var doneCards = (project && project.lanes && project.lanes.done) || [];
+    var archiveHead = el('button', {
+      type: 'button',
+      class: 'done-archive-head',
+      disabled: autoCollapse ? null : 'disabled',
+      'aria-expanded': doneCollapsed ? 'false' : 'true',
+      onclick: function () {
+        if (!autoCollapse) return;
+        state.doneOpen = !state.doneOpen;
+        render();
+      }
+    }, [
+      el('b', null, ['已完成']),
+      el('span', { class: 'pill' }, [doneCards.length + ' 条留档']),
+      el('span', { class: 'done-archive-hint' }, [
+        autoCollapse ? (doneCollapsed ? '已收起 · 点击展开' : '点击收起') : '完成即收起已关 · 完整留档展示'
+      ])
+    ]);
+    var archive = el('section', { class: 'done-archive' + (doneCollapsed ? ' collapsed' : ''), 'aria-label': '已完成留档' }, [archiveHead]);
+    if (!doneCollapsed) {
+      archive.appendChild(el('div', { class: 'done-archive-body' }, doneCards.length
+        ? doneCards.map(cardFor)
+        : [el('div', { class: 'empty' }, ['还没有已完成的卡片'])]));
+    }
+    lanes.appendChild(archive);
 
     function fold(lines) {
       var out = [];

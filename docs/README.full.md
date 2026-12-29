@@ -1,5 +1,7 @@
 # dsh-Agent-Butler
 
+> **历史文档提示**：本文是 2.3.x 以前的长文档，保留用于回溯设计演进。其中「五角色」「最专职优先」「Router 审查」等内容不再是当前行为；当前为精简定稿组织（3 类常驻 Agent，仅 `tech-engineer` / `admin-frontdesk` 接交付卡），以 [README](../README.md) 为准。
+
 把「一个会话扛下所有活」的高 Token 消耗，换成 **Router / Worker 双层协作**：前台管家只做拆解、派发、审查、汇总；部门 Worker 各自在独立上下文里干活，长文与代码全部落盘成 `art://` 工件，**回传只给引用和摘要**。
 
 - 🧩 原生 DSH 插件（Host 工具 + Client 看板面板），无需额外服务即可用

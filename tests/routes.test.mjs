@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { ButlerCore } from '../lib/core.js';
+import { upsertRole } from '../lib/roster.js';
 import { registerButlerRoutes } from '../lib/routes.js';
 import { tmpDir } from './_tmp.mjs';
 
@@ -19,6 +20,11 @@ import { tmpDir } from './_tmp.mjs';
  */
 function makeHarness() {
   const root = tmpDir('butler-routes-');
+  // 手动派发也必须走真实组织归属：夹具角色挂进技术组。
+  const seedStore = { base: path.join(root, '.dsh-butler') };
+  for (const id of ['w1', 'w2', 'w3', 'w-http', 'w-other']) {
+    upsertRole(seedStore, { id, name: id, departmentId: 'tech-center', parentId: 'tech-lead', agentClass: 'tech-engineer', kinds: ['code'], duties: ['work'], capacity: 2, enabled: true, dispatchable: true });
+  }
   const core = new ButlerCore({ rootDir: root });
   // v1.8.0：建卡即自动派人。这些用例测的是「手动派发 / 停在 queue」的语义，
   // 所以在夹具里关掉自动派发；自动派发本身由专门的用例覆盖。
@@ -33,7 +39,7 @@ function makeHarness() {
   };
   registerButlerRoutes(ctx, { core, packageRoot: path.resolve(import.meta.dirname, '..'), log: () => {} });
 
-  const call = async (routePath, { url = routePath, body, method } = {}) => {
+  const call = async (routePath, { url = routePath, body, method, headers = null } = {}) => {
     const res = {
       statusCode: 0,
       headers: {},
@@ -50,6 +56,7 @@ function makeHarness() {
       url,
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       body,
+      headers: headers ?? {},
       on(event, fn) {
         (listeners[event] = listeners[event] || []).push(fn);
         return req;
@@ -68,11 +75,13 @@ function makeHarness() {
   return { root, core, routes, call };
 }
 
-test('路由：注册 26 条端点（webServer.register 探针命中）', () => {
+  test('路由：注册 30 条端点（webServer.register 探针命中）', () => {
   const { routes } = makeHarness();
   // v2.2.0 新增 /api/executor（执行层能力探测）与 /api/archive（归档旧卡）：23 → 25
   // v2.2.1 新增 /api/architecture（树状架构契约，供面板与独立看板共用）：25 → 26
-  assert.equal(routes.size, 26);
+  // v2.3.2 新增 /api/poll（C4 轮询聚合）：26 → 27
+  // v2.8.0 新增 /api/task-text（卡片「展开全文」）：28 → 29
+    assert.equal(routes.size, 30);
   for (const routePath of [
     '/dsh-agent-butler/api/health',
     '/dsh-agent-butler/api/board',
@@ -110,8 +119,47 @@ test('路由：GET /api/architecture 返回树状契约', async () => {
   assert.equal(payload.tree.id, 'root');
   assert.equal(payload.tree.kind, 'plugin');
   assert.equal(payload.stats.modules, 7);
-  assert.equal(payload.stats.tools, 26);
-  assert.equal(payload.stats.routes, 26);
+    assert.equal(payload.stats.tools, 30);
+    assert.equal(payload.stats.routes, 30);
+});
+
+/**
+ * v2.3.2（C4 · 文档方案 4）：/api/poll 把前端每拍的 5 个接口合成 1 个，
+ * 并且 ETag 必须来自「轻量指纹」（文件 stat + 进程内写次数）：
+ * 数据没变就回 304 且不序列化，数据一变指纹就得变——否则前端会看不到新状态。
+ */
+test('路由：/api/poll 聚合五个子块，且指纹变了才回 200', async () => {
+  const { core, call } = makeHarness();
+  const first = await call('/dsh-agent-butler/api/poll', { url: '/dsh-agent-butler/api/poll?project=main&logLimit=50' });
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.payload.ok, true);
+  assert.ok(first.payload.board, 'board 子块必须在');
+  assert.ok(Array.isArray(first.payload.logs?.entries), 'logs 子块必须在');
+  assert.ok(Array.isArray(first.payload.requests?.requests), 'requests 子块必须在');
+  assert.ok(first.payload.roster, 'roster 子块必须在');
+  assert.ok(first.payload.executor, 'executor 子块必须在');
+  const etag = first.headers.etag;
+  assert.match(String(etag), /^W\//, 'ETag 必须是弱 ETag');
+
+  // 板子没动：同一枚 if-none-match 必须换回 304，而且不返回 body。
+  const unchanged = await call('/dsh-agent-butler/api/poll', {
+    url: '/dsh-agent-butler/api/poll?project=main&logLimit=50',
+    headers: { 'if-none-match': etag },
+  });
+  assert.equal(unchanged.statusCode, 304);
+  assert.equal(unchanged.payload, null);
+
+  // 板子动了：指纹必须跟着变，否则看板会一直停在旧状态。
+  core.addTask({ title: '指纹要跟着写操作变', goal: '写一次板子', projectId: 'main', acceptanceCriteria: 'min_bytes: 1' });
+  const changed = await call('/dsh-agent-butler/api/poll', {
+    url: '/dsh-agent-butler/api/poll?project=main&logLimit=50',
+    headers: { 'if-none-match': etag },
+  });
+  assert.equal(changed.statusCode, 200);
+  assert.notEqual(changed.headers.etag, etag);
+  const main = (changed.payload.board?.projects ?? []).find((row) => row.id === 'main');
+  assert.ok(main, '聚合返回的板子里要有 main 项目');
+  assert.ok((main.stats?.queue ?? 0) >= 1, '新卡要出现在 main 的 queue 泳道统计里');
 });
 
 test('路由：add_task 接受前端实际发送的 snake_case 字段', async () => {
@@ -163,7 +211,7 @@ test('路由：dispatch 用 snake_case 派发并加锁', async () => {
 test('路由：review 空反馈 → 400 FEEDBACK_REQUIRED；带反馈 → 回 queue 并释放锁', async () => {
   const { root, core, call } = makeHarness();
   const created = await call('/dsh-agent-butler/api/add_task', {
-    body: { title: '驳回', acceptance_criteria: 'require: 产物' },
+    body: { title: '驳回', acceptance_criteria: 'require: 人工返工意见要求的产物' },
   });
   await call('/dsh-agent-butler/api/dispatch', {
     body: { task_id: created.payload.id, worker_id: 'w-http', target_files: ['a.js'] },
@@ -309,20 +357,20 @@ test('路由：工具侧（Router 自己）驳回不进收件箱', async () => {
 test('路由：GET /api/role 返回角色面板，未知角色走 400 + ROLE_NOT_FOUND', async () => {
   const { core, call } = makeHarness();
   const created = core.addTask({ title: '前端改样式', acceptance: 'min_bytes: 10' });
-  core.dispatchTask({ taskId: created.id, workerId: 'frontend', targetFiles: [] });
+  core.dispatchTask({ taskId: created.id, workerId: 'tech-engineer', targetFiles: [] });
   core.logEvent({ taskId: created.id, level: 'info', message: '先读 styles.css，再决定改哪一层' });
 
-  const ok = await call('/dsh-agent-butler/api/role', { url: '/dsh-agent-butler/api/role?role=frontend&limit=20' });
+  const ok = await call('/dsh-agent-butler/api/role', { url: '/dsh-agent-butler/api/role?role=tech-engineer&limit=20' });
   assert.equal(ok.statusCode, 200);
   assert.equal(ok.payload.ok, true);
-  assert.equal(ok.payload.role.id, 'frontend');
+  assert.equal(ok.payload.role.id, 'tech-engineer');
   assert.equal(ok.payload.counts.work, 1);
   // 时间线必须同时含宿主事件与旁路日志，否则面板只剩一半信息。
   assert.ok(ok.payload.timeline.some((item) => item.type === 'task_dispatched'));
   assert.ok(ok.payload.timeline.some((item) => item.type === 'worker_log'));
 
-  const byName = await call('/dsh-agent-butler/api/role', { url: '/dsh-agent-butler/api/role?role=%E5%89%8D%E7%AB%AF' });
-  assert.equal(byName.payload.role.id, 'frontend');
+  const byName = await call('/dsh-agent-butler/api/role', { url: '/dsh-agent-butler/api/role?role=%E6%8A%80%E6%9C%AF%E5%B7%A5%E7%A8%8B%E5%B8%88' });
+  assert.equal(byName.payload.role.id, 'tech-engineer');
 
   const missing = await call('/dsh-agent-butler/api/role', { url: '/dsh-agent-butler/api/role?role=nope' });
   assert.equal(missing.statusCode, 400);
@@ -372,7 +420,7 @@ test('路由：/api/add_task 回执带上自动派发结果', async () => {
   assert.equal(added.statusCode, 200);
   assert.equal(added.payload.status, 'work');
   assert.equal(added.payload.autoDispatch.ok, true);
-  assert.equal(added.payload.autoDispatch.workerId, 'docs');
+  assert.equal(added.payload.autoDispatch.workerId, 'tech-engineer');
 
   // 面板读到的四泳道里，这张卡应当在「执行中」而不是「待处理」
   const board = await call('/dsh-agent-butler/api/board', { method: 'GET' });
@@ -401,13 +449,39 @@ test('路由：/api/settings 能读改 capture_im，且不影响其它开关', a
   assert.equal(captured.payload.captured, true);
 });
 
+test('路由：/api/settings 可单独关闭自动删除待处理信件，兼容两种字段名', async () => {
+  const { routes, call } = makeHarness();
+  const settingsPath = '/dsh-agent-butler/api/settings';
+  assert.ok(routes.has(settingsPath));
+  const read = await call(settingsPath, { method: 'GET' });
+  assert.equal(read.payload.autoDeletePendingRequests, true);
+  const ingestBefore = read.payload.autoIngest;
+  const dispatchBefore = read.payload.autoDispatch;
+
+  const off = await call(settingsPath, { method: 'POST', body: { auto_delete_pending_requests: false } });
+  assert.equal(off.statusCode, 200);
+  assert.equal(off.payload.autoDeletePendingRequests, false);
+  assert.equal(off.payload.autoIngest, ingestBefore, '取消自动删除不应改变自动拆解');
+  assert.equal(off.payload.autoDispatch, dispatchBefore, '取消自动删除不应改变自动派发');
+
+  const board = await call('/dsh-agent-butler/api/board', { method: 'GET' });
+  assert.equal(board.payload.settings.autoDeletePendingRequests, false);
+  const poll = await call('/dsh-agent-butler/api/poll', { method: 'GET' });
+  assert.equal(poll.payload.board.settings.autoDeletePendingRequests, false);
+
+  const on = await call(settingsPath, { method: 'POST', body: { autoDeletePendingRequests: true } });
+  assert.equal(on.payload.autoDeletePendingRequests, true);
+  assert.equal(on.payload.autoIngest, ingestBefore);
+  assert.equal(on.payload.autoDispatch, dispatchBefore);
+});
+
 test('路由：/api/watchdog 只读扫描 + 只能改规则，不能借此动卡', async () => {
   const { routes, core, call } = makeHarness();
   assert.ok(routes.has('/dsh-agent-butler/api/watchdog'));
   core.setSettings({ autoDispatch: false });
 
   const task = core.addTask({ title: '在制的活', acceptance: 'require: x' });
-  core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+  core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
   core.store.withBoard((board) => {
     board.projects.main.tasks[task.id].updatedAt = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
   });
@@ -428,4 +502,49 @@ test('路由：/api/watchdog 只读扫描 + 只能改规则，不能借此动卡
   assert.match(saved.payload.rules.routerPromptExtra, /docs/);
   assert.equal(saved.payload.watchdog.staleMinutes, 20, '写入后立刻用新阈值扫');
   assert.equal(core.listTasks({ status: 'work' }).count, 1, '巡查不能顺手把卡改掉');
+});
+
+/**
+ * v2.3.2（C1）回归：宿主的 `register()` 返回的是真正的注销函数。
+ *
+ * 生产事故：v2.3.1 丢弃返回值、卸载时只清本地数组 → 插件热重载后新实例 26 条
+ * 路由全部 `duplicate exact route`，`/api/*` 由旧实例应答（journal 06:48:02Z）。
+ * 这个用例用「Map + 重复即抛错 + 返回注销函数」还原宿主真实语义。
+ */
+test('路由：register 返回的 disposer 会被真正调用，同进程二次注册不再 duplicate', () => {
+  const root = tmpDir('butler-routes-dispose-');
+  const core = new ButlerCore({ rootDir: root });
+  const table = new Map();
+  let duplicates = 0;
+  const logs = [];
+  const ctx = {
+    webServer: {
+      register(route) {
+        if (table.has(route.path)) {
+          duplicates += 1;
+          throw new Error(`webserver: duplicate exact route ${route.path}`);
+        }
+        table.set(route.path, route.handler);
+        return () => table.delete(route.path);
+      },
+      // 宿主没有 unregister/removeRoute：只靠 disposer 这一条路
+    },
+  };
+  const packageRoot = path.resolve(import.meta.dirname, '..');
+  const dispose = registerButlerRoutes(ctx, { core, packageRoot, log: (line) => logs.push(String(line)) });
+
+  assert.ok(table.size > 0, '第一次注册应占住路由表');
+  const firstSize = table.size;
+  assert.equal(typeof dispose, 'function');
+
+  dispose();
+  assert.equal(table.size, 0, 'disposer 注销：必须清空宿主路由表，而不是只清本地数组');
+
+  const again = registerButlerRoutes(ctx, { core, packageRoot, log: (line) => logs.push(String(line)) });
+  assert.equal(duplicates, 0, '同一进程二次注册不应出现 duplicate exact route');
+  assert.equal(table.size, firstSize, '二次注册应拿回同样多的端点');
+
+  again();
+  again(); // 幂等：重复注销不能抛错、不能摘掉别人的路由
+  assert.equal(table.size, 0);
 });

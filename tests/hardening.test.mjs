@@ -117,7 +117,7 @@ test('P0-1：宿主只允许 ctx.get() 时，派发仍能真的开出执行体�
       }),
     );
     const task = core.addTask({ title: '严格宿主', acceptance: 'require: x' });
-    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     assert.equal(result.worker.ok, true, '不允许退化成 SPAWN_THREW');
     assert.equal(result.worker.delivered, true);
     assert.match(result.task.workerSession, /^worker-/);
@@ -152,7 +152,7 @@ test('P0-2：申请失败回 queue + 退避，连续两次失败进入 spawn_blo
     core.useHost(badHost());
     const task = core.addTask({ title: '坏宿主上的卡', acceptance: 'require: x' });
 
-    const first = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    const first = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     assert.equal(first.worker.ok, false);
     assert.equal(first.worker.action, 'failed');
     // 关键：失败后不能留在 work 里空转租约
@@ -165,14 +165,14 @@ test('P0-2：申请失败回 queue + 退避，连续两次失败进入 spawn_blo
     // 退避窗口内重派被拒，且不会产生新的 task_dispatched
     const before = core.readJournal({ limit: 500 }).filter((entry) => entry.type === 'task_dispatched').length;
     assert.throws(
-      () => core.dispatchTask({ taskId: task.id, workerId: 'frontend' }),
+      () => core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer' }),
       (error) => error.code === 'RETRY_BACKOFF',
     );
     const after = core.readJournal({ limit: 500 }).filter((entry) => entry.type === 'task_dispatched').length;
     assert.equal(after, before);
 
     // 第二次失败 → spawn_blocked
-    const second = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', force: true });
+    const second = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', force: true });
     assert.equal(second.worker.action, 'blocked');
     assert.equal(second.task.status, 'queue');
     assert.equal(second.task.spawnBlocked, true);
@@ -183,13 +183,13 @@ test('P0-2：申请失败回 queue + 退避，连续两次失败进入 spawn_blo
       delete board.projects.main.tasks[task.id].retryNotBefore;
     });
     assert.throws(
-      () => core.dispatchTask({ taskId: task.id, workerId: 'frontend' }),
+      () => core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer' }),
       (error) => error.code === 'SPAWN_BLOCKED',
     );
 
     // 人工解除（force）→ 宿主修好后恢复
     core.useHost(goodHost());
-    const forced = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', force: true });
+    const forced = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', force: true });
     assert.equal(forced.worker.ok, true);
     assert.equal(forced.task.status, 'work');
     assert.equal(forced.task.spawnBlocked, false);
@@ -203,7 +203,7 @@ test('P0-2：reclaimStale 跳过 spawn_blocked 的卡，不再把它拉回重派
   const { core, root } = makeCore();
   try {
     const task = core.addTask({ title: '阻断卡', acceptance: 'require: x' });
-    core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     core.store.withBoard((board) => {
       const live = board.projects.main.tasks[task.id];
       live.spawnBlocked = true;
@@ -255,7 +255,7 @@ test('P1-1：回收/驳回/取消时销毁执行体，孤儿不占并发名额',
     });
 
     const task = core.addTask({ title: '会被回收', acceptance: 'require: x' });
-    const dispatched = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    const dispatched = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     assert.equal(dispatched.worker.delivered, true);
     const sessionId = dispatched.task.workerSession;
     assert.equal(core.executorStatus().liveWorkers, 1);
@@ -268,7 +268,7 @@ test('P1-1：回收/驳回/取消时销毁执行体，孤儿不占并发名额',
     // 连续 4 次「派发→回收」不该把名额耗光（上限 3）
     for (let i = 0; i < 4; i += 1) {
       const next = core.addTask({ title: `循环 ${i}`, acceptance: 'require: x' });
-      const out = await core.dispatchTaskSpawned({ taskId: next.id, workerId: 'frontend', targetFiles: [], force: true });
+      const out = await core.dispatchTaskSpawned({ taskId: next.id, workerId: 'tech-engineer', targetFiles: [], force: true });
       assert.equal(out.worker.ok, true, `第 ${i + 1} 次派发不应被 WORKER_CAP 拒`);
       ageLease(core, next.id, 120);
       await core.reclaimStale({});
@@ -313,7 +313,7 @@ test('P1-3：非 owner 心跳被拒（NOT_LEASE_OWNER），owner 与人工续租
   const { core, root } = makeCore();
   try {
     const task = core.addTask({ title: '心跳归属', acceptance: 'require: x' });
-    core.dispatchTask({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    core.dispatchTask({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     core.store.withBoard((board) => {
       board.projects.main.tasks[task.id].workerSession = 'worker-t-x-abc123';
     });
@@ -504,7 +504,7 @@ test('P0-1（v2.2.1）：优先用 startActivation 一步建会话并投递首�
     });
     core.useHost(host);
     const task = core.addTask({ title: '走 startActivation', acceptance: 'require: x' });
-    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
 
     assert.equal(result.worker.ok, true);
     assert.equal(result.worker.delivered, true, '首条消息必须真的被接收');
@@ -541,7 +541,7 @@ test('P0-1（v2.2.1）：宿主没有 startActivation 时回退老的 create + s
       subagents: { sendMessage: async () => {} },
     });
     const task = core.addTask({ title: '老宿主兼容', acceptance: 'require: x' });
-    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
     assert.equal(result.worker.ok, true);
     assert.equal(result.worker.delivered, true);
     assert.equal(created.length, 1);
@@ -560,7 +560,7 @@ test('P0-1（v2.2.1）：startActivation 报错时不静默降级，卡片回队
     });
     core.useHost(host);
     const task = core.addTask({ title: '投递失败要如实上报', acceptance: 'require: x' });
-    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'frontend', targetFiles: [] });
+    const result = await core.dispatchTaskSpawned({ taskId: task.id, workerId: 'tech-engineer', targetFiles: [] });
 
     assert.equal(result.worker.ok, false);
     assert.equal(result.worker.code, 'SPAWN_FAILED');
